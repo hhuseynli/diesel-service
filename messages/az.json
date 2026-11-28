@@ -139,6 +139,7 @@
     "HUQUQI": "Hüquqi şəxs",
     "name": "Adı",
     "voen": "VÖEN",
+    "voenHint": "10 rəqəm; fiziki şəxs üçün məcburi deyil",
     "phone": "Telefon",
     "email": "E-poçt (istəyə görə)",
     "choose": "Seç",
@@ -529,7 +530,8 @@
     "invalidInput": "Məlumat düzgün daxil edilməyib. Yoxlayıb yenidən göndərin.",
     "photosReused": "Qəbul şəkilləri bu qəbul üçün indi çəkilməlidir. Şəkilləri yenidən çəkin.",
     "reasonRequired": "Səbəbi yazın.",
-    "chooseMechanic": "Təmirçini seçin."
+    "chooseMechanic": "Təmirçini seçin.",
+    "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz."
   },
   "app": {
     "brand": "Diesel Motors",

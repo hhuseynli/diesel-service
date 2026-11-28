@@ -144,8 +144,9 @@ export async function ClientStep({ params, vehicle }: { params: Params; vehicle:
                     className="input mono"
                     name="voen"
                     inputMode="numeric"
-                    maxLength={10}
+                    aria-label={t("voen")}
                   />
+                  <span className="small muted">{t("voenHint")}</span>
                 </div>
                 <div className="field">
                   <label htmlFor="cl-phone">{t("phone")}</label>

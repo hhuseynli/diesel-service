@@ -3,6 +3,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  contragents,
   inspectionFindings,
   intakeConfirmations,
   intakePhotos,
@@ -17,10 +18,12 @@ import { createDraft, submitDocument } from "@/lib/documents";
 import {
   addFinding,
   addPartsRequest,
+  createClient,
   findByQrToken,
   handOver,
   INTAKE_SLOTS,
   IntakePhotoReusedError,
+  InvalidVoenError,
   OdometerReasonRequiredError,
   OwnerQuestionRequiredError,
   qualityCheck,
@@ -454,5 +457,29 @@ describe("AC1a: the plate is history, not a key", () => {
       { id: first.jobId, plate: "10-AA-111" },
       { id: second.jobId, plate: "77-ZZ-777" },
     ]);
+  });
+});
+
+describe("a new client at intake (spec 01, 3.3)", () => {
+  it("a legal entity needs a 10-digit VÖEN; an individual may leave it empty, or write '-'", async () => {
+    await expect(
+      as((tx) => createClient(tx, { kind: "HUQUQI", name: "Firma MMC" })),
+    ).rejects.toThrow(InvalidVoenError);
+    await expect(
+      as((tx) => createClient(tx, { kind: "FIZIKI", name: "Səhv VÖEN", voen: "12345" })),
+    ).rejects.toThrow(InvalidVoenError);
+
+    const dash = await as((tx) => createClient(tx, { kind: "FIZIKI", name: "Tire", voen: "-" }));
+    const spaced = await as((tx) =>
+      createClient(tx, { kind: "HUQUQI", name: "Boşluqlu MMC", voen: "1700 412 399" }),
+    );
+    const rows = await t.db
+      .select({ id: contragents.id, voen: contragents.voen })
+      .from(contragents)
+      .where(sql`${contragents.id} IN (${dash}, ${spaced})`);
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.voen]))).toEqual({
+      [dash]: null,
+      [spaced]: "1700412399",
+    });
   });
 });

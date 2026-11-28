@@ -60,7 +60,7 @@ test("a new owner: the VÖEN is checked and the formen answers 'Sahibi dəyişib
   await page.getByLabel(az.intake.name, { exact: true }).fill("E2E Yeni Sahib MMC");
   await page.getByLabel(az.intake.voen, { exact: true }).fill("123");
   await t.button(az.intake.createClient).click();
-  await expect(t.main().getByRole("alert")).toHaveText(az.errors.invalidInput);
+  await expect(t.main().getByRole("alert")).toHaveText(az.errors.voenInvalid);
 
   // The form stays open; a 10-digit VÖEN is accepted.
   await page.getByText(az.intake.legal, { exact: true }).click();

@@ -58,6 +58,9 @@ export class OdometerReasonRequiredError extends Error {
 /** Each intake photo is evidence for one job only: six distinct, unused attachments. */
 export class IntakePhotoReusedError extends Error {}
 
+/** A VÖEN that is not 10 digits; an individual may leave it empty. */
+export class InvalidVoenError extends ClientInputError {}
+
 /** How the car was matched to its VIN (3.2; R8). */
 export type VinCheck = "LAST6_CONFIRMED" | "NEW_VEHICLE";
 
@@ -475,15 +478,18 @@ export async function reprintSticker(tx: Tx, vehicleId: string, reason: string):
 
 // --- Clients at intake (spec 01, 3.3) ------------------------------------------------
 
-/** A new client from the intake screen; a legal entity needs its 10-digit VÖEN. */
+/**
+ * A new client from the intake screen; a legal entity needs its 10-digit VÖEN. Spaces and
+ * dashes are ignored, so "-" (written for "none") leaves an individual without one.
+ */
 export async function createClient(
   tx: Tx,
   input: { kind: "FIZIKI" | "HUQUQI"; name: string; voen?: string; phone?: string; email?: string },
 ): Promise<string> {
   await requirePermission(tx, "CREATE_JOB");
-  const voen = input.voen?.trim() || null;
-  if (input.kind === "HUQUQI" && !(voen && /^\d{10}$/.test(voen))) {
-    throw new ClientInputError("A legal entity needs a 10-digit VÖEN");
+  const voen = input.voen?.replace(/[\s-]/g, "") || null;
+  if (voen ? !/^\d{10}$/.test(voen) : input.kind === "HUQUQI") {
+    throw new InvalidVoenError("A VÖEN is 10 digits; a legal entity needs one");
   }
   if (input.name.trim() === "") throw new ClientInputError("A client needs a name");
   const [row] = await tx
