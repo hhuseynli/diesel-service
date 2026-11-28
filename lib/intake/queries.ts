@@ -22,11 +22,9 @@ export async function staffMember(
 
 export interface BoardCard {
   id: string;
-  number: string;
   status: JobStatus;
   make: string | null;
   model: string | null;
-  vinLast6: string;
   plate: string | null;
   client: string;
   mechanic: string | null;
@@ -35,49 +33,52 @@ export interface BoardCard {
 }
 
 /**
- * Open jobs for the board, longest waiting first; a card is late after
- * `job_board_amber_hours` in the same status.
+ * The board (plan 04, C31): jobs whose car is in the workshop, plus cars handed over or
+ * closed today (Baku time), longest in their status first. A car still in the workshop
+ * is late after `job_board_amber_hours` in the same status.
  */
 export async function boardCards(db: Db | Tx): Promise<BoardCard[]> {
   const { rows } = await db.execute<{
     id: string;
-    number: string;
     status: JobStatus;
     make: string | null;
     model: string | null;
-    vin: string;
     plate: string | null;
     client: string;
     mechanic: string | null;
     minutes: number;
+    in_workshop: boolean;
     amber_hours: number;
   }>(sql`
-    SELECT j.id, j.number, j.status, v.make, v.model, v.vin, vp.plate_display AS plate,
-           c.name AS client, m.full_name AS mechanic,
-           floor(extract(epoch FROM now() - (SELECT max(e.at) FROM job_status_events e
-                                              WHERE e.job_order_id = j.id)) / 60)::int AS minutes,
+    WITH jobs AS (
+      SELECT j.*, (SELECT max(e.at) FROM job_status_events e WHERE e.job_order_id = j.id) AS since,
+             (j.status <> 'BAGLANDI' AND NOT j.car_released) AS in_workshop
+        FROM job_orders j
+       WHERE j.status <> 'LEGV'
+    )
+    SELECT j.id, j.status, v.make, v.model, vp.plate_display AS plate,
+           c.name AS client, m.full_name AS mechanic, j.in_workshop,
+           floor(extract(epoch FROM now() - j.since) / 60)::int AS minutes,
            coalesce((SELECT (s.value #>> '{}')::int FROM settings s
                       WHERE s.key = 'job_board_amber_hours' AND s.effective_from <= now()
                       ORDER BY s.effective_from DESC LIMIT 1), 24) AS amber_hours
-      FROM job_orders j
+      FROM jobs j
       JOIN vehicles v ON v.id = j.vehicle_id
       JOIN contragents c ON c.id = j.contragent_id
       LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
       LEFT JOIN users m ON m.id = j.mechanic_id
-     WHERE j.status NOT IN ('BAGLANDI', 'LEGV') AND NOT j.car_released
+     WHERE j.in_workshop OR baku_date(j.since) = baku_date()
      ORDER BY minutes DESC`);
   return rows.map((r) => ({
     id: r.id,
-    number: r.number,
     status: r.status,
     make: r.make,
     model: r.model,
-    vinLast6: r.vin.slice(-6),
     plate: r.plate,
     client: r.client,
     mechanic: r.mechanic,
     minutesInStatus: r.minutes,
-    late: r.minutes >= r.amber_hours * 60,
+    late: r.in_workshop && r.minutes >= r.amber_hours * 60,
   }));
 }
 

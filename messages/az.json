@@ -89,13 +89,6 @@
     "late": "24 saatdan çox gözləyir",
     "noJobs": "Açıq iş sifarişi yoxdur.",
     "hours": "{hours} saat",
-    "lanes": {
-      "intake": "Qəbul",
-      "office": "Ofisdə",
-      "waiting": "Gözləyir",
-      "work": "İşdə",
-      "ready": "Hazır"
-    },
     "laneEmpty": "Bu qrupda maşın yoxdur"
   },
   "status": {

@@ -6,6 +6,7 @@ import { ErrorNote } from "@/app/_ui/ErrorNote";
 import { Icon } from "@/app/_ui/Icon";
 import { Notice } from "@/app/_ui/Notice";
 import { Plate } from "@/app/_ui/Plate";
+import { PROGRESS, STEPS } from "@/app/_ui/progress";
 import { StatusBadge } from "@/app/_ui/StatusBadge";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { requireSessionUser, withSessionActor } from "@/lib/auth/context";
@@ -26,22 +27,6 @@ import {
 // 3.4-7.1 İş kartı (spec 01, 3.6-3.7): what was found, planned and done on the left; on
 // the right the one next step for the job's status, the job's details, and the rare
 // actions (reprint, cancel). Each step that records something has its own screen.
-
-/** Where each status sits on the 7-step bar: Qəbul, Baxış, Təsdiq, Təmir, Hazır, Təhvil, Bağlandı. */
-const PROGRESS: Record<JobStatus, number> = {
-  QEBUL: 0,
-  BAXIS: 1,
-  QIYMETLENDIRME: 1,
-  TESDIQ_GOZLEYIR: 2,
-  TESDIQLENDI: 3,
-  HISSE_GOZLEYIR: 3,
-  TEMIRDE: 3,
-  HAZIR: 4,
-  TEHVIL_VERILDI: 5,
-  ODENILDI: 5,
-  BAGLANDI: 6,
-  LEGV: 1,
-};
 
 /** Findings, services and parts are added until the work is done (0028). */
 const OPEN: JobStatus[] = [
@@ -112,7 +97,7 @@ export default async function JobPage({
           className={job.status === "LEGV" ? "progress cancelled" : "progress"}
           aria-label={t("progress.label")}
         >
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          {STEPS.map((i) => (
             <li
               key={i}
               className={i < at ? "done" : i === at ? "current" : undefined}
