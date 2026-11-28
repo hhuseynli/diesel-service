@@ -79,6 +79,13 @@ export class Rate {
   toDb(): string {
     return toDecimalString(this.hundredths, RATE_SCALE);
   }
+
+  /** Display form without trailing zeros: "15", "33,33" (azerbaijani-ui skill). */
+  formatAz(): string {
+    const [whole, fraction] = this.toDb().split(".") as [string, string];
+    const trimmed = fraction.replace(/0+$/, "");
+    return `${whole}${trimmed ? `,${trimmed}` : ""}`;
+  }
 }
 
 export class Money {

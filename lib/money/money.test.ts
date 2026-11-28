@@ -97,3 +97,10 @@ describe("Quantity and Rate", () => {
     expect(() => Rate.parse("-1")).toThrow(RangeError);
   });
 });
+
+describe("display (azerbaijani-ui)", () => {
+  it("rates drop trailing zeros", () => {
+    expect(Rate.parse("15").formatAz()).toBe("15");
+    expect(Rate.parse("33.30").formatAz()).toBe("33,3");
+  });
+});

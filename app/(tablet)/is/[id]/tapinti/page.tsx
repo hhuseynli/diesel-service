@@ -90,6 +90,17 @@ export default async function FindingPage({
               <label htmlFor="service">{t("service")}</label>
               <input id="service" className="input" name="service" />
             </div>
+            {!fixing && (
+              <fieldset className="field" style={{ border: 0, margin: 0, padding: 0 }}>
+                <legend className="label">{t("serviceUstas")}</legend>
+                <MechanicChips
+                  staff={staff}
+                  selected={job.mechanicId ? [job.mechanicId] : []}
+                  name="serviceMechanicId"
+                  multiple
+                />
+              </fieldset>
+            )}
             <span className="label">
               {t("partsTitle")} <span className="muted light">{t("partsHint")}</span>
             </span>

@@ -5,9 +5,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mechanicPaySchemes, serviceMechanics } from "@/db/schema";
 import { withActor } from "@/lib/audit";
 import type { Tx } from "@/lib/db/types";
-import { addPlannedService, ClientInputError, setServiceMechanics } from "@/lib/intake";
+import {
+  addPlannedService,
+  ClientInputError,
+  ReasonRequiredError,
+  setServiceMechanics,
+} from "@/lib/intake";
 import { cancelJob } from "@/lib/jobs";
-import { payOverview, servicesToSplit, setPayScheme, setServiceSplit } from "@/lib/payroll";
+import {
+  payOverview,
+  PaySchemeDateError,
+  servicesToSplit,
+  setPayScheme,
+  setServiceSplit,
+} from "@/lib/payroll";
 import { PermissionError } from "@/lib/permissions";
 import { createUser } from "./fixtures";
 import { createTestDb, sqlstateOf, type TestDb } from "./helpers";
@@ -89,7 +100,7 @@ describe("several ustas per service (U1)", () => {
     );
     await expect(
       as(formen, (tx) => setServiceMechanics(tx, service, [vuqar], " ")),
-    ).rejects.toThrow(ClientInputError);
+    ).rejects.toThrow(ReasonRequiredError);
     await as(formen, (tx) =>
       setServiceMechanics(tx, service, [vuqar, natiq], "Sabir başqa işdədir"),
     );
@@ -217,6 +228,15 @@ describe("pay schemes (U3, U6)", () => {
         setPayScheme(tx, sabir, { kind: "COMMISSION", effectiveFrom: monthStart }),
       ),
     ).rejects.toThrow(ClientInputError);
+
+    // Back-dated, or a second scheme for the same day: refused before the database.
+    for (const effectiveFrom of [lastMonthStart, monthStart]) {
+      await expect(
+        as(manager, (tx) =>
+          setPayScheme(tx, vuqar, { kind: "COMMISSION", commissionRate: "12", effectiveFrom }),
+        ),
+      ).rejects.toThrow(PaySchemeDateError);
+    }
 
     const raw = (userId: string, values: Partial<typeof mechanicPaySchemes.$inferInsert>) =>
       as(userId, (tx) =>

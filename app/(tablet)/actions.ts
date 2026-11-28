@@ -15,6 +15,7 @@ import {
   addFinding,
   addPartsRequest,
   addPlannedService,
+  setServiceMechanics,
   assignMechanic,
   checkOdometer,
   ClientInputError,
@@ -25,6 +26,7 @@ import {
   INTAKE_SLOTS,
   IntakePhotoReusedError,
   InvalidVoenError,
+  ReasonRequiredError,
   OdometerReasonRequiredError,
   OwnerQuestionRequiredError,
   qualityCheck,
@@ -52,6 +54,7 @@ function errorKey(e: unknown): string {
   if (e instanceof FileRejectedError) return "fileRejected";
   if (e instanceof IntakePhotoReusedError) return "photosReused";
   if (e instanceof InvalidVoenError) return "voenInvalid";
+  if (e instanceof ReasonRequiredError) return "reasonRequired";
   if (e instanceof DbGuardError) return "conditionsMissing";
   if (e instanceof ClientInputError) return "invalidInput";
   return "generic";
@@ -279,6 +282,17 @@ export async function saveFindingAction(form: FormData) {
       });
     }
   });
+  redirect(`/is/${jobId}`);
+}
+
+/** The ustas on one service (plan 04b, U1); taking one off needs the reason. */
+export async function serviceMechanicsAction(form: FormData) {
+  const jobId = jobIdOf(form);
+  const serviceId = text(form, "serviceId");
+  if (!isUuid(serviceId)) redirect(`/is/${jobId}`);
+  const back = `/is/${jobId}/ustalar?s=${serviceId}`;
+  const ids = form.getAll("mechanicId").map(String).filter(isUuid);
+  await act(back, (tx) => setServiceMechanics(tx, serviceId, ids, text(form, "reason")));
   redirect(`/is/${jobId}`);
 }
 

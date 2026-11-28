@@ -59,6 +59,9 @@ export class OdometerReasonRequiredError extends Error {
 /** Each intake photo is evidence for one job only: six distinct, unused attachments. */
 export class IntakePhotoReusedError extends Error {}
 
+/** A change that takes something away (an usta off a service) without saying why. */
+export class ReasonRequiredError extends ClientInputError {}
+
 /** A VÖEN that is not 10 digits; an individual may leave it empty. */
 export class InvalidVoenError extends ClientInputError {}
 
@@ -321,7 +324,7 @@ export async function setServiceMechanics(
   const joining = [...wanted].filter((id) => !active.some((a) => a.mechanicId === id));
   if (leaving.length === 0 && joining.length === 0) return;
   if (leaving.length > 0 && reason.trim() === "") {
-    throw new ClientInputError("Taking an usta off a service needs a reason");
+    throw new ReasonRequiredError("Taking an usta off a service needs a reason");
   }
   await withReason(tx, reason.trim() || "audit.serviceMechanicsChanged", async () => {
     for (const row of leaving) {

@@ -8,12 +8,16 @@ import { Money, Rate } from "@/lib/money";
 import { requirePermission } from "@/lib/permissions";
 
 export { serviceCommission } from "./commission";
+export { PAY_KINDS };
 
 // How ustas are paid (plan 04b): a pay scheme per usta, the split of each service between
 // its ustas, and the commission on the services they finish. The database enforces who may
 // write these and when (0033); these functions are the normal way to write them.
 
 export type PayKind = (typeof PAY_KINDS)[number];
+
+/** A scheme dated before this month, or a second one for the same usta and day (U3). */
+export class PaySchemeDateError extends ClientInputError {}
 
 export interface PaySchemeInput {
   kind: PayKind;
@@ -35,6 +39,13 @@ export async function setPayScheme(tx: Tx, userId: string, input: PaySchemeInput
   if (rate && rate.hundredths === 0n) throw new ClientInputError("Commission above zero");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveFrom)) {
     throw new ClientInputError("A date is YYYY-MM-DD");
+  }
+  const { rows } = await tx.execute<{ early: boolean; taken: boolean }>(sql`
+    SELECT ${input.effectiveFrom}::date < date_trunc('month', baku_date())::date AS early,
+           EXISTS (SELECT 1 FROM mechanic_pay_schemes
+                    WHERE user_id = ${userId} AND effective_from = ${input.effectiveFrom}::date) AS taken`);
+  if (rows[0]!.early || rows[0]!.taken) {
+    throw new PaySchemeDateError("This month or later, one scheme per day");
   }
   await withReason(tx, "audit.paySchemeSet", () =>
     tx.insert(mechanicPaySchemes).values({
