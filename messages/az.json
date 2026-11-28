@@ -14,6 +14,9 @@
     "odometerHigh": "{number} · {vin}: {km} km, gündəlik normadan çox"
   },
   "audit": {
+    "serviceMechanicsChanged": "İşi görən ustalar dəyişdi",
+    "serviceSplitSet": "İşin ustalar arasında bölgüsü təyin edildi",
+    "paySchemeSet": "Ustanın ödəniş qaydası təyin edildi",
     "plateMovedToOtherVehicle": "Nömrə başqa avtomobildə qeydə alındı",
     "plateReplaced": "Avtomobilin nömrəsi dəyişdi",
     "plateRecorded": "Avtomobilin nömrəsi qeydə alındı",

@@ -16,6 +16,7 @@ import {
   addFinding,
   addPartsRequest,
   addPlannedService,
+  setServiceMechanics,
   assignMechanic,
   ClientInputError,
   correctFinding,
@@ -120,7 +121,7 @@ describe("what is added to a job, and when (0028)", () => {
     const job = await jobAt("TEMIRDE", "RVWD");
     expect(
       await sqlstateOf(
-        as((tx) => addPlannedService(tx, job.id, { description: "x", mechanicId: formen })),
+        as((tx) => addPlannedService(tx, job.id, { description: "x", mechanicIds: [formen] })),
       ),
     ).toBe("DM005");
     expect(
@@ -189,16 +190,20 @@ describe("second review (0031)", () => {
   it("who did the work is not rewritten once the job is ready (R3)", async () => {
     const job = await jobAt("TEMIRDE", "RVWM");
     const service = await as((tx) =>
-      addPlannedService(tx, job.id, { description: "Yağ", mechanicId: mechanic }),
+      addPlannedService(tx, job.id, { description: "Yağ", mechanicIds: [mechanic] }),
     );
     await walk(t.db, formen, job.id, ["HAZIR"]);
     expect(await sqlstateOf(as((tx) => assignMechanic(tx, job.id, mechanic)))).toBe("DM001");
+    expect(await sqlstateOf(as((tx) => setServiceMechanics(tx, service, [], "Səhv yazılıb")))).toBe(
+      "DM001",
+    );
+    // The superseded column keeps its rule (plan 04b, U7).
     expect(
       await sqlstateOf(
         withActor(t.db, { userId: formen, reason: "test" }, (tx) =>
           tx
             .update(plannedServices)
-            .set({ mechanicId: null })
+            .set({ mechanicId: mechanic })
             .where(eq(plannedServices.id, service)),
         ),
       ),

@@ -125,6 +125,24 @@ export class Money {
     return new Money(divRound(this.qepik * rate.hundredths, 100n * 10n ** BigInt(RATE_SCALE)));
   }
 
+  /**
+   * This amount times several percentages, divided by `divideBy`, rounded half up to the
+   * qəpik once: a commission is price × share × rate (plan 04b, U4), and an equal split
+   * divides by the number of ustas.
+   */
+  mulRates(rates: Rate[], divideBy = 1): Money {
+    if (!Number.isSafeInteger(divideBy) || divideBy < 1) {
+      throw new RangeError(`Cannot divide an amount by ${divideBy}`);
+    }
+    let numerator = this.qepik;
+    let denominator = BigInt(divideBy);
+    for (const rate of rates) {
+      numerator *= rate.hundredths;
+      denominator *= 100n * 10n ** BigInt(RATE_SCALE);
+    }
+    return new Money(divRound(numerator, denominator));
+  }
+
   compare(other: Money): -1 | 0 | 1 {
     return this.qepik < other.qepik ? -1 : this.qepik > other.qepik ? 1 : 0;
   }

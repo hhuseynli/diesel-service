@@ -259,9 +259,12 @@ export async function saveFindingAction(form: FormData) {
     }
     const service = text(form, "service");
     if (service) {
+      // The ustas ticked for the service; none ticked means the finding's mechanic.
+      const ustas = form.getAll("serviceMechanicId").map(String).filter(Boolean);
+      const mechanicId = text(form, "mechanicId");
       await addPlannedService(tx, jobId, {
         description: service,
-        mechanicId: text(form, "mechanicId") || undefined,
+        mechanicIds: ustas.length > 0 ? ustas : mechanicId ? [mechanicId] : [],
       });
     }
     const names = form.getAll("partName").map(String);

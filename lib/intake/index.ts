@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   attachments,
   contragents,
@@ -16,6 +16,7 @@ import {
   qrStickers,
   qualityChecks,
   removedParts,
+  serviceMechanics,
   vehicles,
 } from "@/db/schema";
 import { withReason } from "@/lib/audit";
@@ -280,21 +281,71 @@ export async function assignMechanic(tx: Tx, jobId: string, mechanicId: string):
   );
 }
 
+/** A planned service and the ustas who do it (plan 04b, U1); the split comes later (U2). */
 export async function addPlannedService(
   tx: Tx,
   jobId: string,
-  input: { description: string; mechanicId?: string },
+  input: { description: string; mechanicIds?: string[] },
 ): Promise<string> {
   await requirePermission(tx, "RECORD_INSPECTION");
   const [row] = await tx
     .insert(plannedServices)
-    .values({
-      jobOrderId: jobId,
-      description: input.description.trim(),
-      mechanicId: input.mechanicId,
-    })
+    .values({ jobOrderId: jobId, description: input.description.trim() })
     .returning({ id: plannedServices.id });
+  const ustas = [...new Set(input.mechanicIds ?? [])];
+  if (ustas.length > 0) {
+    await tx
+      .insert(serviceMechanics)
+      .values(ustas.map((mechanicId) => ({ plannedServiceId: row!.id, mechanicId })));
+  }
   return row!.id;
+}
+
+/**
+ * The ustas on a service from now on (U1): new ones are added, ones left out are taken off
+ * with the reason. Any change clears the service's split for management to set again.
+ */
+export async function setServiceMechanics(
+  tx: Tx,
+  serviceId: string,
+  mechanicIds: string[],
+  reason: string,
+): Promise<void> {
+  await requirePermission(tx, "RECORD_INSPECTION");
+  const wanted = new Set(mechanicIds);
+  const active = await tx
+    .select({ id: serviceMechanics.id, mechanicId: serviceMechanics.mechanicId })
+    .from(serviceMechanics)
+    .where(and(eq(serviceMechanics.plannedServiceId, serviceId), isNull(serviceMechanics.endedAt)));
+  const leaving = active.filter((a) => !wanted.has(a.mechanicId));
+  const joining = [...wanted].filter((id) => !active.some((a) => a.mechanicId === id));
+  if (leaving.length === 0 && joining.length === 0) return;
+  if (leaving.length > 0 && reason.trim() === "") {
+    throw new ClientInputError("Taking an usta off a service needs a reason");
+  }
+  await withReason(tx, reason.trim() || "audit.serviceMechanicsChanged", async () => {
+    for (const row of leaving) {
+      await tx
+        .update(serviceMechanics)
+        .set({ endedAt: sql`now()`, endedBy: sql`current_actor()`, endReason: reason.trim() })
+        .where(eq(serviceMechanics.id, row.id));
+    }
+    if (joining.length > 0) {
+      await tx
+        .insert(serviceMechanics)
+        .values(joining.map((mechanicId) => ({ plannedServiceId: serviceId, mechanicId })));
+    }
+    await tx
+      .update(serviceMechanics)
+      .set({ share: null })
+      .where(
+        and(
+          eq(serviceMechanics.plannedServiceId, serviceId),
+          isNull(serviceMechanics.endedAt),
+          isNotNull(serviceMechanics.share),
+        ),
+      );
+  });
 }
 
 export async function addPartsRequest(
