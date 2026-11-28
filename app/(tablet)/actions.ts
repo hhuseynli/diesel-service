@@ -27,6 +27,7 @@ import {
   IntakePhotoReusedError,
   InvalidVoenError,
   ReasonRequiredError,
+  UstaRequiredError,
   OdometerReasonRequiredError,
   OwnerQuestionRequiredError,
   qualityCheck,
@@ -55,6 +56,7 @@ function errorKey(e: unknown): string {
   if (e instanceof IntakePhotoReusedError) return "photosReused";
   if (e instanceof InvalidVoenError) return "voenInvalid";
   if (e instanceof ReasonRequiredError) return "reasonRequired";
+  if (e instanceof UstaRequiredError) return "chooseMechanic";
   if (e instanceof DbGuardError) return "conditionsMissing";
   if (e instanceof ClientInputError) return "invalidInput";
   return "generic";

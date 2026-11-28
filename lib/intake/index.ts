@@ -59,6 +59,9 @@ export class OdometerReasonRequiredError extends Error {
 /** Each intake photo is evidence for one job only: six distinct, unused attachments. */
 export class IntakePhotoReusedError extends Error {}
 
+/** A service without an usta: it has one or more (plan 04b, U1). */
+export class UstaRequiredError extends ClientInputError {}
+
 /** A change that takes something away (an usta off a service) without saying why. */
 export class ReasonRequiredError extends ClientInputError {}
 
@@ -288,19 +291,18 @@ export async function assignMechanic(tx: Tx, jobId: string, mechanicId: string):
 export async function addPlannedService(
   tx: Tx,
   jobId: string,
-  input: { description: string; mechanicIds?: string[] },
+  input: { description: string; mechanicIds: string[] },
 ): Promise<string> {
   await requirePermission(tx, "RECORD_INSPECTION");
+  const ustas = [...new Set(input.mechanicIds)];
+  if (ustas.length === 0) throw new UstaRequiredError("A service has one or more ustas");
   const [row] = await tx
     .insert(plannedServices)
     .values({ jobOrderId: jobId, description: input.description.trim() })
     .returning({ id: plannedServices.id });
-  const ustas = [...new Set(input.mechanicIds ?? [])];
-  if (ustas.length > 0) {
-    await tx
-      .insert(serviceMechanics)
-      .values(ustas.map((mechanicId) => ({ plannedServiceId: row!.id, mechanicId })));
-  }
+  await tx
+    .insert(serviceMechanics)
+    .values(ustas.map((mechanicId) => ({ plannedServiceId: row!.id, mechanicId })));
   return row!.id;
 }
 
@@ -316,6 +318,7 @@ export async function setServiceMechanics(
 ): Promise<void> {
   await requirePermission(tx, "RECORD_INSPECTION");
   const wanted = new Set(mechanicIds);
+  if (wanted.size === 0) throw new UstaRequiredError("A service keeps one or more ustas");
   const active = await tx
     .select({ id: serviceMechanics.id, mechanicId: serviceMechanics.mechanicId })
     .from(serviceMechanics)

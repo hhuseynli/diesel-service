@@ -605,13 +605,28 @@
     "salary": "Aylıq maaş (AZN)",
     "rate": "Faiz (%)",
     "effectiveFrom": "Qüvvəyə minir",
-    "schemeHint": "Faiz işin ƏDV-siz, endirimdən sonrakı qiymətindən hesablanır. Keçmiş aylar dəyişmir.",
-    "history": "Əvvəlki qaydalar",
+    "schemeHint": "Faiz işin ƏDV-siz, endirimdən sonrakı qiymətindən hesablanır. Yeni qayda bu aydan əvvələ yazıla bilməz.",
+    "history": "Bütün qaydalar",
     "splitHint": "Hər təmirçinin payını faizlə yazın, cəmi 100 olmalıdır. Bölgü təyin edilənədək iş bərabər bölünür.",
     "splitSet": "Bölgü təyin edilib",
     "splitPending": "Bölgü təyin edilməyib",
     "shareOf": "{name}: payı (%)",
     "equal": "Bərabər böl",
-    "noSplits": "Bir neçə təmirçinin işlədiyi iş yoxdur."
+    "noSplits": "Bir neçə təmirçinin işlədiyi iş yoxdur.",
+    "monthTitle": "{month} {year}",
+    "months": {
+      "m01": "Yanvar",
+      "m02": "Fevral",
+      "m03": "Mart",
+      "m04": "Aprel",
+      "m05": "May",
+      "m06": "İyun",
+      "m07": "İyul",
+      "m08": "Avqust",
+      "m09": "Sentyabr",
+      "m10": "Oktyabr",
+      "m11": "Noyabr",
+      "m12": "Dekabr"
+    }
   }
 }

@@ -8,7 +8,7 @@ import { TabletBar } from "@/app/_ui/TabletBar";
 import { getDb } from "@/lib/db/client";
 import { formatDate } from "@/lib/format";
 import { Money, Rate } from "@/lib/money";
-import { PAY_KINDS, payOverview, type PayScheme } from "@/lib/payroll";
+import { equalShare, isMonth, PAY_KINDS, payOverview, type PayScheme } from "@/lib/payroll";
 import { requirePayAccess } from "../access";
 import { payScheme } from "../actions";
 
@@ -29,7 +29,8 @@ export default async function PayPage({
     SELECT to_char(baku_date(), 'YYYY-MM') AS month,
            date_trunc('month', baku_date())::date::text AS start`);
   const current = rows[0]!;
-  const month = /^\d{4}-\d{2}$/.test(query.ay ?? "") ? query.ay! : current.month;
+  const month = isMonth(query.ay ?? "") ? query.ay! : current.month;
+  const [year, monthNo] = month.split("-") as [string, string];
   const ustas = await payOverview(db, month);
   const summary = (s: PayScheme) =>
     t(`summary.${s.kind}`, {
@@ -46,7 +47,7 @@ export default async function PayPage({
             <Link className="btn outline sm" href={`/idare/ustalar?ay=${shift(month, -1)}`}>
               {t("prevMonth")}
             </Link>
-            <strong className="mono">{month}</strong>
+            <strong>{t("monthTitle", { month: t(`months.m${monthNo}`), year })}</strong>
             <Link className="btn outline sm" href={`/idare/ustalar?ay=${shift(month, 1)}`}>
               {t("nextMonth")}
             </Link>
@@ -86,7 +87,7 @@ export default async function PayPage({
                           ? t("share", { share: Rate.parse(s.share).formatAz() })
                           : s.ustas > 1
                             ? t("equalShare", {
-                                share: Rate.parse((100 / s.ustas).toFixed(2)).formatAz(),
+                                share: equalShare(s.ustas).formatAz(),
                               })
                             : t("share", { share: "100" })}
                       </span>
@@ -128,7 +129,11 @@ export default async function PayPage({
                         className="input"
                         name="salary"
                         inputMode="decimal"
-                        defaultValue={u.inForce?.monthlySalary ?? ""}
+                        defaultValue={
+                          u.inForce?.monthlySalary
+                            ? Money.parse(u.inForce.monthlySalary).formatAz()
+                            : ""
+                        }
                       />
                     </div>
                     <div className="field">
@@ -138,7 +143,11 @@ export default async function PayPage({
                         className="input"
                         name="rate"
                         inputMode="decimal"
-                        defaultValue={u.inForce?.commissionRate ?? ""}
+                        defaultValue={
+                          u.inForce?.commissionRate
+                            ? Rate.parse(u.inForce.commissionRate).formatAz()
+                            : ""
+                        }
                       />
                     </div>
                     <div className="field">
@@ -161,7 +170,7 @@ export default async function PayPage({
                 </form>
               </details>
 
-              {u.schemes.length > 1 && (
+              {u.schemes.length > (u.inForce ? 1 : 0) && (
                 <details>
                   <summary className="small muted">{t("history")}</summary>
                   <ul className="rows">

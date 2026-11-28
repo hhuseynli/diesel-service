@@ -3,10 +3,12 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { NotSignedInError } from "@/lib/auth";
 import { withSessionActor } from "@/lib/auth/context";
+import { DbGuardError } from "@/lib/db/errors";
 import type { Tx } from "@/lib/db/types";
 import { isUuid } from "@/lib/db/uuid";
 import { ClientInputError } from "@/lib/intake";
 import {
+  isMonth,
   PAY_KINDS,
   PaySchemeDateError,
   setPayScheme,
@@ -24,6 +26,8 @@ function errorKey(e: unknown): string {
   if (e instanceof PermissionError) return "notPermitted";
   if (e instanceof PaySchemeDateError) return "payDate";
   if (e instanceof ClientInputError) return "invalidInput";
+  // The database's own refusals (not a mechanic, a race on the same day): the input.
+  if (e instanceof DbGuardError) return "invalidInput";
   return "generic";
 }
 
@@ -42,7 +46,7 @@ async function act(back: string, fn: (tx: Tx) => Promise<unknown>): Promise<void
 /** A month from a form, YYYY-MM, for the page to return to. */
 const monthOf = (form: FormData) => {
   const month = text(form, "month");
-  return /^\d{4}-\d{2}$/.test(month) ? month : "";
+  return isMonth(month) ? month : "";
 };
 
 export async function payScheme(form: FormData) {

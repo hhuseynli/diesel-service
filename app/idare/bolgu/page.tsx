@@ -4,7 +4,7 @@ import { ErrorNote } from "@/app/_ui/ErrorNote";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { getDb } from "@/lib/db/client";
 import { Rate } from "@/lib/money";
-import { servicesToSplit } from "@/lib/payroll";
+import { equalShare, servicesToSplit } from "@/lib/payroll";
 import { requirePayAccess } from "../access";
 import { serviceSplit } from "../actions";
 
@@ -56,7 +56,7 @@ export default async function SplitPage({
                       className="input"
                       name={`share:${u.id}`}
                       inputMode="decimal"
-                      placeholder={Rate.parse((100 / r.ustas.length).toFixed(2)).formatAz()}
+                      placeholder={equalShare(r.ustas.length).formatAz()}
                       defaultValue={u.share ? Rate.parse(u.share).formatAz() : ""}
                       aria-label={t("shareOf", { name: u.name })}
                     />

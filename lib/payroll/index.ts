@@ -1,5 +1,5 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { mechanicPaySchemes, PAY_KINDS, serviceMechanics } from "@/db/schema";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { mechanicPaySchemes, PAY_KINDS, serviceMechanics, users } from "@/db/schema";
 import { withReason } from "@/lib/audit";
 import type { Db, Tx } from "@/lib/db/types";
 import { ClientInputError } from "@/lib/intake";
@@ -7,7 +7,7 @@ import { mechanics } from "@/lib/intake/queries";
 import { Money, Rate } from "@/lib/money";
 import { requirePermission } from "@/lib/permissions";
 
-export { serviceCommission } from "./commission";
+export { equalShare, serviceCommission } from "./commission";
 export { PAY_KINDS };
 
 // How ustas are paid (plan 04b): a pay scheme per usta, the split of each service between
@@ -37,9 +37,7 @@ export async function setPayScheme(tx: Tx, userId: string, input: PaySchemeInput
   const rate = commissioned ? parse(() => Rate.parse(input.commissionRate ?? "")) : null;
   if (salary && salary.compare(Money.zero) <= 0) throw new ClientInputError("Salary above zero");
   if (rate && rate.hundredths === 0n) throw new ClientInputError("Commission above zero");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.effectiveFrom)) {
-    throw new ClientInputError("A date is YYYY-MM-DD");
-  }
+  if (!isDate(input.effectiveFrom)) throw new ClientInputError("A date is YYYY-MM-DD");
   const { rows } = await tx.execute<{ early: boolean; taken: boolean }>(sql`
     SELECT ${input.effectiveFrom}::date < date_trunc('month', baku_date())::date AS early,
            EXISTS (SELECT 1 FROM mechanic_pay_schemes
@@ -110,6 +108,8 @@ export interface FinishedService {
   /** The admin's share in percent, or null while the ustas share equally. */
   share: string | null;
   ustas: number;
+  /** The usta's commission rate on `doneOn` (U4), or null if his scheme then had none. */
+  rate: string | null;
   /** Priced with the estimate (milestone 5); until then null, and so is the commission. */
   netPrice: string | null;
   commission: string | null;
@@ -124,11 +124,14 @@ export interface UstaMonth {
   services: FinishedService[];
 }
 
-/** Every usta with his pay schemes and the services he finished in `month` (YYYY-MM). */
+/**
+ * Every usta with his pay schemes and the services he finished in `month` (YYYY-MM),
+ * including an usta who has since left. A live view: months are not closed yet (U8).
+ * Reads are for management's screens, which check SET_PAY themselves (U6).
+ */
 export async function payOverview(db: Db | Tx, month: string): Promise<UstaMonth[]> {
-  if (!/^\d{4}-\d{2}$/.test(month)) throw new ClientInputError("A month is YYYY-MM");
+  if (!isMonth(month)) throw new ClientInputError("A month is YYYY-MM");
   const start = `${month}-01`;
-  const staff = await mechanics(db);
   const { rows: schemes } = await db.execute<{
     user_id: string;
     kind: PayKind;
@@ -163,6 +166,19 @@ export async function payOverview(db: Db | Tx, month: string): Promise<UstaMonth
      WHERE m.ended_at IS NULL AND j.status <> 'LEGV'
        AND f.done_on >= ${start}::date AND f.done_on < (${start}::date + interval '1 month')
      ORDER BY f.done_on, j.number`);
+  const staff = await mechanics(db);
+  const departed = [...new Set(done.map((d) => d.mechanic_id))].filter(
+    (id) => !staff.some((u) => u.id === id),
+  );
+  if (departed.length > 0) {
+    staff.push(
+      ...(await db
+        .select({ id: users.id, name: users.fullName })
+        .from(users)
+        .where(inArray(users.id, departed))
+        .orderBy(users.fullName)),
+    );
+  }
 
   const monthEnd = lastDay(month);
   return staff.map((u) => {
@@ -189,6 +205,7 @@ export async function payOverview(db: Db | Tx, month: string): Promise<UstaMonth
           doneOn: d.done_on,
           share: d.share,
           ustas: d.ustas,
+          rate: own.find((s) => s.effectiveFrom <= d.done_on)?.commissionRate ?? null,
           netPrice: null,
           commission: null,
         })),
@@ -206,8 +223,8 @@ export interface SplitRow {
 }
 
 /**
- * Services with more than one usta on jobs opened in the last 60 days and not cancelled,
- * the ones still without a split first (U2).
+ * Services with more than one usta on jobs not cancelled that are open or moved in the
+ * last 60 days, the ones still without a split first (U2).
  */
 export async function servicesToSplit(db: Db | Tx): Promise<SplitRow[]> {
   const { rows } = await db.execute<{
@@ -224,7 +241,10 @@ export async function servicesToSplit(db: Db | Tx): Promise<SplitRow[]> {
       JOIN job_orders j ON j.id = s.job_order_id
       JOIN service_mechanics m ON m.planned_service_id = s.id AND m.ended_at IS NULL
       JOIN users u ON u.id = m.mechanic_id
-     WHERE j.status <> 'LEGV' AND j.created_at > now() - interval '60 days'
+     WHERE j.status <> 'LEGV'
+       AND (j.status NOT IN ('BAGLANDI', 'TEHVIL_VERILDI', 'ODENILDI')
+            OR (SELECT max(e.at) FROM job_status_events e WHERE e.job_order_id = j.id)
+               > now() - interval '60 days')
      GROUP BY s.id, j.id
     HAVING count(*) > 1
      ORDER BY bool_and(m.share IS NOT NULL), j.number DESC, s.created_at`);
@@ -240,6 +260,18 @@ export async function servicesToSplit(db: Db | Tx): Promise<SplitRow[]> {
     })),
     splitSet: r.ustas.every((x) => x.share !== null),
   }));
+}
+
+/** YYYY-MM with a real month. */
+export function isMonth(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
+/** YYYY-MM-DD that is a real calendar day. */
+function isDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 function lastDay(month: string): string {

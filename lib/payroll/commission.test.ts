@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Money, Rate } from "@/lib/money";
-import { serviceCommission } from "./commission";
+import { equalShare, serviceCommission } from "./commission";
 
 // Plan 04b, U4: price without VAT, after discount × share × rate, rounded once.
 describe("serviceCommission", () => {
@@ -32,5 +32,13 @@ describe("serviceCommission", () => {
     // 100.00 × 15% / 3 = 5.00.
     const netPrice = Money.parse("100.00");
     expect(serviceCommission({ netPrice, rate, share: null, ustas: 3 }).toDb()).toBe("5.00");
+  });
+});
+
+describe("equalShare", () => {
+  it("is 100 / n, cut to hundredths", () => {
+    expect(equalShare(2).toDb()).toBe("50.00");
+    expect(equalShare(3).toDb()).toBe("33.33");
+    expect(equalShare(1).toDb()).toBe("100.00");
   });
 });

@@ -10,6 +10,7 @@ import {
   ClientInputError,
   ReasonRequiredError,
   setServiceMechanics,
+  UstaRequiredError,
 } from "@/lib/intake";
 import { cancelJob } from "@/lib/jobs";
 import {
@@ -21,7 +22,7 @@ import {
 } from "@/lib/payroll";
 import { PermissionError } from "@/lib/permissions";
 import { createUser } from "./fixtures";
-import { createTestDb, sqlstateOf, type TestDb } from "./helpers";
+import { asActor, createTestDb, sqlstateOf, SYSTEM_USER_ID, type TestDb } from "./helpers";
 import { newClient, newJob, newVehicle, PATH_TO, walk } from "./jobs-fixtures";
 
 let t: TestDb;
@@ -304,5 +305,125 @@ describe("the monthly overview (U5)", () => {
       monthlySalary: "600.00",
       commissionRate: "10.00",
     });
+  });
+});
+
+describe("review rules (0035)", () => {
+  it("a service keeps at least one usta, in lib and in the database", async () => {
+    const job = await jobAt("TEMIRDE", "PAYG");
+    await expect(
+      as(formen, (tx) => addPlannedService(tx, job.id, { description: "x", mechanicIds: [] })),
+    ).rejects.toThrow(UstaRequiredError);
+    const service = await as(formen, (tx) =>
+      addPlannedService(tx, job.id, { description: "Qaynaq", mechanicIds: [sabir] }),
+    );
+    await expect(
+      as(formen, (tx) => setServiceMechanics(tx, service, [], "Heç kim")),
+    ).rejects.toThrow(UstaRequiredError);
+    expect(
+      await sqlstateOf(
+        as(formen, (tx) =>
+          tx
+            .update(serviceMechanics)
+            .set({ endedAt: sql`now()`, endedBy: formen, endReason: "x" })
+            .where(eq(serviceMechanics.plannedServiceId, service)),
+        ),
+      ),
+    ).toBe("DM005");
+  });
+
+  it("after the work is done only management changes the split; the owner may too", async () => {
+    const job = await jobAt("TEMIRDE", "PAYH");
+    const service = await as(formen, (tx) =>
+      addPlannedService(tx, job.id, { description: "Most", mechanicIds: [vuqar, sabir] }),
+    );
+    await walk(t.db, owner, job.id, ["HAZIR"]);
+    await as(owner, (tx) => setServiceSplit(tx, service, { [vuqar]: "80", [sabir]: "20" }));
+    expect(
+      await sqlstateOf(
+        as(formen, (tx) =>
+          tx
+            .update(serviceMechanics)
+            .set({ share: null })
+            .where(eq(serviceMechanics.plannedServiceId, service)),
+        ),
+      ),
+    ).toBe("DM007");
+    await as(manager, (tx) => setServiceSplit(tx, service, null));
+    expect(await sharesOf(service)).toEqual({ [vuqar]: null, [sabir]: null });
+  });
+
+  it("splits, ustas taken off and pay schemes are audited with user and reason", async () => {
+    const job = await jobAt("TEMIRDE", "PAYJ");
+    const service = await as(formen, (tx) =>
+      addPlannedService(tx, job.id, { description: "Elektrik", mechanicIds: [natiq, sabir] }),
+    );
+    await as(manager, (tx) => setServiceSplit(tx, service, { [natiq]: "60", [sabir]: "40" }));
+    await as(formen, (tx) => setServiceMechanics(tx, service, [natiq], "Sabir xəstədir"));
+    await as(owner, (tx) =>
+      setPayScheme(tx, natiq, {
+        kind: "COMMISSION",
+        commissionRate: "22",
+        effectiveFrom: monthStart,
+      }),
+    );
+    const { rows } = await t.db.execute<{
+      reason: string;
+      user_id: string;
+      action: string;
+      before_share: string | null;
+      after_share: string | null;
+      end_reason: string | null;
+    }>(sql`
+      SELECT a.reason, a.user_id, a.action, a.before->>'share' AS before_share,
+             a.after->>'share' AS after_share, a.after->>'end_reason' AS end_reason
+        FROM audit_log a
+       WHERE a.table_name = 'service_mechanics'
+         AND a.record_id IN (SELECT id FROM service_mechanics WHERE planned_service_id = ${service})
+       ORDER BY a.id`);
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        reason: "audit.serviceSplitSet",
+        user_id: manager,
+        action: "UPDATE",
+        before_share: null,
+        after_share: "60.00",
+      }),
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        reason: "Sabir xəstədir",
+        user_id: formen,
+        end_reason: "Sabir xəstədir",
+      }),
+    );
+    const { rows: pay } = await t.db.execute<{ reason: string; user_id: string }>(sql`
+      SELECT reason, user_id FROM audit_log
+       WHERE table_name = 'mechanic_pay_schemes' AND after->>'user_id' = ${natiq}`);
+    expect(pay).toEqual([{ reason: "audit.paySchemeSet", user_id: owner }]);
+  });
+
+  it("the overview keeps an usta who has left, and each service carries the rate of its day", async () => {
+    const leaver = await createUser(t.migratorPool, {
+      fullName: "Gedən Usta",
+      roles: ["MECHANIC"],
+    });
+    const job = await jobAt("TEMIRDE", "PAYK");
+    const service = await as(formen, (tx) =>
+      addPlannedService(tx, job.id, { description: "Silindr", mechanicIds: [leaver, vuqar] }),
+    );
+    await walk(t.db, owner, job.id, ["HAZIR"]);
+    await asActor(t.migratorPool, { userId: SYSTEM_USER_ID, reason: "işdən çıxıb" }, (c) =>
+      c.query("UPDATE users SET is_active = false WHERE id = $1", [leaver]),
+    );
+    const overview = await payOverview(t.db, thisMonth);
+    expect(overview.find((u) => u.id === leaver)?.services.map((s) => s.serviceId)).toEqual([
+      service,
+    ]);
+    const done = overview
+      .find((u) => u.id === vuqar)!
+      .services.find((s) => s.serviceId === service);
+    expect(done?.rate).toBe("10.00");
+    await expect(payOverview(t.db, "2026-13")).rejects.toThrow(ClientInputError);
   });
 });
