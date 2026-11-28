@@ -71,10 +71,11 @@ export async function signedInTablet(browser: Browser): Promise<Page> {
 export const vin = () =>
   `WDB9634031L${String(randomBytes(3).readUIntBE(0, 3) % 1_000_000).padStart(6, "0")}`;
 
+/** A camera-sized file: six of them are well over the server's old 1 MB form limit. */
 export const photo = (name: string) => ({
   name: `${name}.jpg`,
   mimeType: "image/jpeg",
-  buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(512)]),
+  buffer: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(400 * 1024)]),
 });
 
 /** The formen's moves, on one page. */
@@ -132,6 +133,8 @@ export function tablet(page: Page) {
       }
       await page.getByLabel(az.intake.kmLabel).fill(km);
       if (reason) await page.getByLabel(az.intake.reasonRequired).fill(reason);
+      // Not lower than last time: no reason is asked for.
+      else await expect(page.getByLabel(az.intake.reasonRequired)).toBeHidden();
       await button(az.ui.continue).click();
     },
 

@@ -32,6 +32,11 @@
   --mono: var(--font-mono), "DM Mono", ui-monospace, monospace;
 }
 
+/* `hidden` always hides, even on elements whose class sets a display. */
+[hidden] {
+  display: none !important;
+}
+
 *,
 *::before,
 *::after {
