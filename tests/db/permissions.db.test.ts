@@ -176,6 +176,7 @@ describe("every row, against plan 03 (F29 for rows beyond section 10)", () => {
       VIEW_FINANCIALS: [],
       MANAGE_USERS: [],
       UNLOCK_USER: ["MANAGEMENT"],
+      SET_PAY: ["MANAGEMENT"],
       REGISTER_TABLET: ["MANAGEMENT"],
     });
   });

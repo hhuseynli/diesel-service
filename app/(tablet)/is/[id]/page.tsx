@@ -191,9 +191,24 @@ export default async function JobPage({
               <section className="panel tight">
                 <h2 className="h-panel">{t("worksParts")}</h2>
                 {job.services.length > 0 && (
-                  <span className="small muted">
-                    {t("worksLine", { list: job.services.map((s) => s.description).join(" · ") })}
-                  </span>
+                  <ul className="rows" data-testid="services">
+                    {job.services.map((s) => (
+                      <li key={s.id} className="line">
+                        <span className="finding-text">
+                          <span>{s.description}</span>
+                          <span className="tiny muted" data-testid="service-ustas">
+                            {s.ustas.map((u) => u.name).join(", ") || t("noUstas")}
+                          </span>
+                        </span>
+                        {s.additional && <span className="pill amber">{t("additionalTag")}</span>}
+                        {open && (
+                          <Link className="tiny" href={`/is/${job.id}/ustalar?s=${s.id}`}>
+                            {t("changeUstas")}
+                          </Link>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 )}
                 {job.services.length === 0 && job.parts.length === 0 && (
                   <span className="small muted">{t("noWorks")}</span>

@@ -51,6 +51,23 @@ describe("Money", () => {
     expect(Money.parse("0.24").mulRate(vat).toDb()).toBe("0.04");
   });
 
+  it("multiplies by several percentages with one rounding, and divides for an equal split", () => {
+    // 333.33 × 70% × 15% = 34.99965.
+    const price = Money.parse("333.33");
+    expect(price.mulRates([Rate.parse("70"), Rate.parse("15")]).toDb()).toBe("35.00");
+    // 0.01 × 50% × 50% = 0.0025 → 0.00; rounding after each step would give 0.01.
+    const half = Rate.parse("50");
+    expect(Money.parse("0.01").mulRates([half, half]).toDb()).toBe("0.00");
+    expect(Money.parse("0.01").mulRate(half).mulRate(half).toDb()).toBe("0.01");
+    expect(
+      Money.parse("100.00")
+        .mulRates([Rate.parse("10")], 3)
+        .toDb(),
+    ).toBe("3.33");
+    expect(Money.parse("100.00").mulRates([], 1).toDb()).toBe("100.00");
+    expect(() => Money.parse("1.00").mulRates([], 0)).toThrow(RangeError);
+  });
+
   it("compares", () => {
     expect(Money.parse("1.00").compare(Money.parse("2.00"))).toBe(-1);
     expect(Money.parse("2.00").compare(Money.parse("2.00"))).toBe(0);
@@ -78,5 +95,12 @@ describe("Quantity and Rate", () => {
     expect(Rate.parse("18").toDb()).toBe("18.00");
     expect(() => Rate.parse("101")).toThrow(RangeError);
     expect(() => Rate.parse("-1")).toThrow(RangeError);
+  });
+});
+
+describe("display (azerbaijani-ui)", () => {
+  it("rates drop trailing zeros", () => {
+    expect(Rate.parse("15").formatAz()).toBe("15");
+    expect(Rate.parse("33.30").formatAz()).toBe("33,3");
   });
 });

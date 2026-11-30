@@ -2253,3 +2253,18 @@ a.result:hover {
   display: flex;
   flex-direction: column;
 }
+
+/* Management's office pages (plan 04b): one padded column that scrolls inside the screen. */
+.office {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+}
+
+.office > * {
+  flex-shrink: 0;
+}

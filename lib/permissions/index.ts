@@ -26,6 +26,8 @@ export const ACTIONS = {
   VIEW_FINANCIALS: [],
   MANAGE_USERS: [],
   UNLOCK_USER: ["MANAGEMENT"],
+  // Mechanics' pay schemes and the split of each service between ustas (plan 04b, U6).
+  SET_PAY: ["MANAGEMENT"],
   REGISTER_TABLET: ["MANAGEMENT"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Action = keyof typeof ACTIONS;

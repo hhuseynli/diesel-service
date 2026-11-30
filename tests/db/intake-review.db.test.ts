@@ -1,5 +1,6 @@
 // Plan 04, review fixes (migrations 0027-0028): rules that moved from lib into the
 // database, corrections, the VIN check record, attribution (AC8) and sticker reprints.
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,6 +17,7 @@ import {
   addFinding,
   addPartsRequest,
   addPlannedService,
+  setServiceMechanics,
   assignMechanic,
   ClientInputError,
   correctFinding,
@@ -65,7 +67,9 @@ describe("what is added to a job, and when (0028)", () => {
         .values({ jobOrderId: job.id, description: "Yağ", additional: true }),
     );
     await walk(t.db, formen, job.id, ["BAXIS", "QIYMETLENDIRME", "TESDIQ_GOZLEYIR"]);
-    await as((tx) => addPlannedService(tx, job.id, { description: "Filtr" }));
+    await as((tx) =>
+      addPlannedService(tx, job.id, { description: "Filtr", mechanicIds: [mechanic] }),
+    );
     const rows = await t.db
       .select({ d: plannedServices.description, additional: plannedServices.additional })
       .from(plannedServices)
@@ -84,9 +88,11 @@ describe("what is added to a job, and when (0028)", () => {
         as((tx) => addPartsRequest(tx, job.id, { description: "x", quantity: "1" })),
       ),
     ).toBe("DM001");
-    expect(await sqlstateOf(as((tx) => addPlannedService(tx, job.id, { description: "x" })))).toBe(
-      "DM001",
-    );
+    expect(
+      await sqlstateOf(
+        as((tx) => addPlannedService(tx, job.id, { description: "x", mechanicIds: [mechanic] })),
+      ),
+    ).toBe("DM001");
     expect(
       await sqlstateOf(
         as(async (tx) =>
@@ -120,7 +126,7 @@ describe("what is added to a job, and when (0028)", () => {
     const job = await jobAt("TEMIRDE", "RVWD");
     expect(
       await sqlstateOf(
-        as((tx) => addPlannedService(tx, job.id, { description: "x", mechanicId: formen })),
+        as((tx) => addPlannedService(tx, job.id, { description: "x", mechanicIds: [formen] })),
       ),
     ).toBe("DM005");
     expect(
@@ -149,15 +155,18 @@ describe("what is added to a job, and when (0028)", () => {
     expect(row!.mechanicId).toBe(mechanic);
   });
 
-  it("a planned service keeps its text; only the catalog item and mechanic change", async () => {
+  it("a planned service keeps its text; only the catalog item changes (ustas: plan 04b)", async () => {
     const job = await jobAt("QEBUL", "RVWE");
-    const id = await as((tx) => addPlannedService(tx, job.id, { description: "Yağ dəyişmə" }));
+    const id = await as((tx) =>
+      addPlannedService(tx, job.id, { description: "Yağ dəyişmə", mechanicIds: [mechanic] }),
+    );
     const update = (values: Partial<typeof plannedServices.$inferInsert>) =>
       withActor(t.db, { userId: formen, reason: "test" }, (tx) =>
         tx.update(plannedServices).set(values).where(eq(plannedServices.id, id)),
       );
     expect(await sqlstateOf(update({ description: "Başqa iş" }))).toBe("DM005");
-    await update({ mechanicId: mechanic });
+    expect(await sqlstateOf(update({ mechanicId: mechanic }))).toBe("DM005");
+    await update({ itemId: randomUUID() });
   });
 
   it("a finding's evidence is a photo or a video, never a document", async () => {
@@ -189,20 +198,26 @@ describe("second review (0031)", () => {
   it("who did the work is not rewritten once the job is ready (R3)", async () => {
     const job = await jobAt("TEMIRDE", "RVWM");
     const service = await as((tx) =>
-      addPlannedService(tx, job.id, { description: "Yağ", mechanicId: mechanic }),
+      addPlannedService(tx, job.id, { description: "Yağ", mechanicIds: [mechanic] }),
     );
     await walk(t.db, formen, job.id, ["HAZIR"]);
     expect(await sqlstateOf(as((tx) => assignMechanic(tx, job.id, mechanic)))).toBe("DM001");
+    // Ustas are not added to the service, or taken off, once the work is done (plan 04b).
+    const helper = await createUser(t.migratorPool, { roles: ["MECHANIC"] });
+    expect(
+      await sqlstateOf(as((tx) => setServiceMechanics(tx, service, [mechanic, helper], ""))),
+    ).toBe("DM001");
+    // The superseded column no longer changes at all (plan 04b, U7; 0035).
     expect(
       await sqlstateOf(
         withActor(t.db, { userId: formen, reason: "test" }, (tx) =>
           tx
             .update(plannedServices)
-            .set({ mechanicId: null })
+            .set({ mechanicId: mechanic })
             .where(eq(plannedServices.id, service)),
         ),
       ),
-    ).toBe("DM001");
+    ).toBe("DM005");
   });
 
   it("a finding's additional flag and correction cannot be changed afterwards", async () => {

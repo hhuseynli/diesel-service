@@ -11,9 +11,14 @@
     "openBoard": "İş sifarişləri",
     "odometerAlerts": "Yürüş xəbərdarlıqları (son 30 gün)",
     "odometerLower": "{number} · {vin}: {km} km, əvvəlkindən az. Səbəb: {reason}",
-    "odometerHigh": "{number} · {vin}: {km} km, gündəlik normadan çox"
+    "odometerHigh": "{number} · {vin}: {km} km, gündəlik normadan çox",
+    "payLink": "Təmirçilər və ödəniş",
+    "splitLink": "İşlərin bölgüsü"
   },
   "audit": {
+    "serviceMechanicsChanged": "İşi görən təmirçilər dəyişdi",
+    "serviceSplitSet": "İşin təmirçilər arasında bölgüsü təyin edildi",
+    "paySchemeSet": "Təmirçinin ödəniş qaydası təyin edildi",
     "plateMovedToOtherVehicle": "Nömrə başqa avtomobildə qeydə alındı",
     "plateReplaced": "Avtomobilin nömrəsi dəyişdi",
     "plateRecorded": "Avtomobilin nömrəsi qeydə alındı",
@@ -384,7 +389,12 @@
     "findingWho": "{mechanic} · yazan {by} · {at}",
     "correction": "Düzəliş · səbəb: {reason}",
     "worksParts": "İşlər və hissələr",
-    "worksLine": "İşlər: {list}",
+    "serviceUstas": "Bu işi görən təmirçilər",
+    "changeUstas": "Təmirçiləri dəyiş",
+    "noUstas": "Təmirçi seçilməyib",
+    "ustasTitle": "İşi görən təmirçilər",
+    "ustasReason": "Səbəb (təmirçi çıxarılırsa)",
+    "ustasHint": "Bir neçə təmirçi seçmək olar. Aralarında bölgünü rəhbərlik təyin edir; təmirçilər dəyişəndə bölgü yenidən təyin olunmalıdır.",
     "noWorks": "Hələ iş və hissə tələbi yoxdur",
     "partState": {
       "NEW": "Tələb",
@@ -531,7 +541,8 @@
     "photosReused": "Qəbul şəkilləri bu qəbul üçün indi çəkilməlidir. Şəkilləri yenidən çəkin.",
     "reasonRequired": "Səbəbi yazın.",
     "chooseMechanic": "Təmirçini seçin.",
-    "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz."
+    "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz.",
+    "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz."
   },
   "app": {
     "brand": "Diesel Motors",
@@ -562,5 +573,60 @@
     },
     "kmUnit": "km",
     "times": "×{n}"
+  },
+  "pay": {
+    "title": "Təmirçilər və ödəniş",
+    "splitTitle": "İşlərin bölgüsü",
+    "prevMonth": "Əvvəlki ay",
+    "nextMonth": "Növbəti ay",
+    "toSplits": "İşlərin bölgüsü",
+    "priceNoteTitle": "Faiz məbləği",
+    "priceNote": "İşlərin qiyməti smeta ilə gəlir (anbar mərhələsi). O vaxtadək bitmiş işlər və paylar görünür, məbləğ isə qiymət təyin ediləndə hesablanır.",
+    "kind": {
+      "SALARY": "Maaş",
+      "SALARY_COMMISSION": "Maaş + faiz",
+      "COMMISSION": "Yalnız faiz"
+    },
+    "summary": {
+      "SALARY": "Maaş {salary} AZN",
+      "SALARY_COMMISSION": "Maaş {salary} AZN + {rate}%",
+      "COMMISSION": "Faiz {rate}%"
+    },
+    "noScheme": "Ödəniş qaydası təyin edilməyib",
+    "since": "{date} tarixindən",
+    "finished": "Bu ay bitirdiyi işlər",
+    "noFinished": "Bu ay bitmiş iş yoxdur",
+    "jobLine": " · {number} · {date}",
+    "share": "Payı {share}%",
+    "equalShare": "Bərabər: {share}%",
+    "amount": "{amount} AZN",
+    "notPriced": "Qiymət yoxdur",
+    "newScheme": "Yeni ödəniş qaydası",
+    "salary": "Aylıq maaş (AZN)",
+    "rate": "Faiz (%)",
+    "effectiveFrom": "Qüvvəyə minir",
+    "schemeHint": "Faiz işin ƏDV-siz, endirimdən sonrakı qiymətindən hesablanır. Yeni qayda bu aydan əvvələ yazıla bilməz.",
+    "history": "Bütün qaydalar",
+    "splitHint": "Hər təmirçinin payını faizlə yazın, cəmi 100 olmalıdır. Bölgü təyin edilənədək iş bərabər bölünür.",
+    "splitSet": "Bölgü təyin edilib",
+    "splitPending": "Bölgü təyin edilməyib",
+    "shareOf": "{name}: payı (%)",
+    "equal": "Bərabər böl",
+    "noSplits": "Bir neçə təmirçinin işlədiyi iş yoxdur.",
+    "monthTitle": "{month} {year}",
+    "months": {
+      "m01": "Yanvar",
+      "m02": "Fevral",
+      "m03": "Mart",
+      "m04": "Aprel",
+      "m05": "May",
+      "m06": "İyun",
+      "m07": "İyul",
+      "m08": "Avqust",
+      "m09": "Sentyabr",
+      "m10": "Oktyabr",
+      "m11": "Noyabr",
+      "m12": "Dekabr"
+    }
   }
 }

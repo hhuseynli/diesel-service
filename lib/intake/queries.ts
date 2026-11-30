@@ -284,7 +284,13 @@ export interface JobCard {
     correctsId: string | null;
     correctionReason: string | null;
   }[];
-  services: { id: string; description: string; additional: boolean }[];
+  /** Each service with its ustas (plan 04b, U1). */
+  services: {
+    id: string;
+    description: string;
+    additional: boolean;
+    ustas: { id: string; name: string }[];
+  }[];
   parts: {
     id: string;
     description: string;
@@ -375,9 +381,14 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
       JOIN users u ON u.id = f.mechanic_id
       JOIN users cb ON cb.id = f.created_by
      WHERE f.job_order_id = ${jobId} ORDER BY f.created_at`);
-  const services = await db.execute<{ id: string; description: string; additional: boolean }>(
-    sql`SELECT id, description, additional FROM planned_services
-         WHERE job_order_id = ${jobId} ORDER BY created_at`,
+  const services = await db.execute<JobCard["services"][number]>(
+    sql`SELECT s.id, s.description, s.additional,
+               coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.full_name)
+                                         ORDER BY m.created_at, u.full_name)
+                           FROM service_mechanics m JOIN users u ON u.id = m.mechanic_id
+                          WHERE m.planned_service_id = s.id AND m.ended_at IS NULL), '[]') AS ustas
+          FROM planned_services s
+         WHERE s.job_order_id = ${jobId} ORDER BY s.created_at`,
   );
   const parts = await db.execute<{
     id: string;
