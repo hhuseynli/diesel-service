@@ -45,6 +45,7 @@ export function UstaLine({
   const t = useTranslations("job.usta");
   const box = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<string[]>(selected);
+  const defaults = useRef(selected);
   const [open, setOpen] = useState(selected.length === 0 && line !== "service");
   // The service's ustas were changed by hand: they no longer follow the finder.
   const byHand = useRef(false);
@@ -67,7 +68,20 @@ export function UstaLine({
       byHand.current = false;
       setTimeout(() => setChosen(read()), 0);
     };
-    const restored = () => setTimeout(() => setChosen(read()), 0);
+    // A draft that differs from the default was changed by hand: keep its chips open, so
+    // the formen sees what comes back (plan 04d, D5).
+    const restored = () =>
+      setTimeout(() => {
+        const now = read();
+        setChosen(now);
+        const same =
+          now.length === defaults.current.length &&
+          now.every((id) => defaults.current.includes(id));
+        if (!same) {
+          if (role === "service") byHand.current = true;
+          setOpen(true);
+        }
+      }, 0);
     const picked = (e: Event) => {
       const id = (e as CustomEvent<string | null>).detail;
       setFinder(id);
