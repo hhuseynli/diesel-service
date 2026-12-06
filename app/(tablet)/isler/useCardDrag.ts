@@ -77,7 +77,11 @@ export function useCardDrag<T extends string>(
       for (const t of d.timers) clearTimeout(t);
       d.card.removeAttribute("data-pressing");
       if (!d.started) return;
+      // The release's own click comes in this same input event; if the card it would land
+      // on is already gone (moved by the drop), no click comes, and the next real tap must
+      // not be swallowed in its place.
       suppressClick.current = Date.now();
+      setTimeout(() => (suppressClick.current = 0), 0);
       root.current?.removeAttribute("data-dragging");
       for (const c of d.targets) {
         c.el.removeAttribute("data-drop");
@@ -284,7 +288,13 @@ export function useCardDrag<T extends string>(
   );
 
   /** True right after a drag ended, so its release does not also open the card. */
-  const justDragged = useCallback(() => Date.now() - suppressClick.current < 300, []);
+  // One-shot: only the click that the drag's own release makes is swallowed, so a quick
+  // tap right after a drop still opens the car.
+  const justDragged = useCallback(() => {
+    const swallow = Date.now() - suppressClick.current < 300;
+    suppressClick.current = 0;
+    return swallow;
+  }, []);
 
   return { onPointerDown, justDragged, isDragging: () => Boolean(drag.current?.started) };
 }

@@ -203,6 +203,8 @@ test("a stale usta pick is refused, not written over another tablet's (D6)", asy
   await t.complaintsAndSave(az.intake.mechanicLater);
   const stale = t.jobIdFromUrl();
   await expect(detail()).toContainText(az.panel.card.noUsta);
+  // The panel has loaded what it shows; only then does the other tablet change it.
+  await expect(detail().getByRole("button", { name: az.panel.detail.changeLead })).toBeEnabled();
 
   // Another tablet gives it to MECHANIC meanwhile.
   const formenId = await userId(FORMEN.phone);
