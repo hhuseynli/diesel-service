@@ -4,6 +4,9 @@ import {
   cardFlags,
   dropMove,
   formenMoves,
+  inWorkshop,
+  LANE_OF,
+  LANES,
   matches,
   primaryAction,
   STEP_OF,
@@ -49,6 +52,17 @@ describe("the formen's moves (plan 04c, K4)", () => {
     expect(primaryAction(card("QEBUL", 0))).toEqual({ kind: "addFinding" });
   });
 
+  it("offers nothing while the job is held for management (plan 02, C3)", () => {
+    for (const status of JOB_STATUSES) {
+      expect(formenMoves({ status, findings: 1, held: true })).toEqual([]);
+      expect(dropMove({ status, findings: 1, held: true }, "work")).toBeNull();
+    }
+    expect(primaryAction({ status: "QEBUL", findings: 1, held: true })).toEqual({
+      kind: "wait",
+      on: "management",
+    });
+  });
+
   it("never moves another person's step", () => {
     for (const status of [
       "BAXIS",
@@ -73,22 +87,33 @@ describe("the formen's moves (plan 04c, K4)", () => {
   });
 });
 
-describe("drop targets", () => {
-  it("accept only the next column of the formen's own move", () => {
-    expect(dropMove(card("QEBUL"), 1)?.id).toBe("sendToWarehouse");
-    expect(dropMove(card("QEBUL", 0), 1)).toBeNull();
-    expect(dropMove(card("TEMIRDE"), 4)?.id).toBe("qualityCheck");
-    expect(dropMove(card("TEMIRDE"), 6)).toBeNull();
-    expect(dropMove(card("HAZIR"), 5)?.id).toBe("handOver");
-    expect(dropMove(card("HAZIR"), 3)?.id).toBe("backToRepair");
-    expect(dropMove(card("BAXIS"), 2)).toBeNull();
-    expect(dropMove(card("TESDIQ_GOZLEYIR"), 3)).toBeNull();
+describe("lanes and drop targets", () => {
+  it("accept only the formen's own move into another lane", () => {
+    expect(dropMove(card("QEBUL"), "waiting")?.id).toBe("sendToWarehouse");
+    expect(dropMove(card("QEBUL", 0), "waiting")).toBeNull();
+    expect(dropMove(card("HISSE_GOZLEYIR"), "work")?.id).toBe("startWork");
+    expect(dropMove(card("TEMIRDE"), "ready")?.id).toBe("qualityCheck");
+    expect(dropMove(card("TEMIRDE"), "waiting")?.id).toBe("waitForParts");
+    expect(dropMove(card("HAZIR"), "work")?.id).toBe("backToRepair");
+    expect(dropMove(card("BAXIS"), "work")).toBeNull();
+    expect(dropMove(card("TESDIQ_GOZLEYIR"), "work")).toBeNull();
+    expect(dropMove(card("TEMIRDE"), "intake")).toBeNull();
   });
 
-  it("are never the card's own column", () => {
+  it("are never the card's own lane", () => {
     for (const status of JOB_STATUSES) {
-      expect(dropMove(card(status), STEP_OF[status])).toBeNull();
+      const lane = LANE_OF[status];
+      if (lane) expect(dropMove(card(status), lane)).toBeNull();
     }
+  });
+
+  it("put every car still in the workshop in a lane, and those that left in none", () => {
+    for (const status of JOB_STATUSES) {
+      const left = ["TEHVIL_VERILDI", "BAGLANDI", "LEGV"].includes(status);
+      expect(LANE_OF[status] === null).toBe(left);
+      expect(inWorkshop(status, false)).toBe(!left);
+    }
+    for (const lane of LANES) expect(Object.values(LANE_OF)).toContain(lane);
   });
 });
 

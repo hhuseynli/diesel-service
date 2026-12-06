@@ -8,7 +8,7 @@ import { withActor, withReason } from "../lib/audit";
 import { moveJob } from "../lib/jobs";
 import az from "../messages/az.json" with { type: "json" };
 import { IDLE_SECONDS, MANAGER, WAREHOUSE } from "./fixtures";
-import { db, idleSeconds, signedInTablet, tablet, userId } from "./tablet-kit";
+import { db, idleSeconds, photo, signedInTablet, tablet, userId } from "./tablet-kit";
 
 let page: Page;
 let t: ReturnType<typeof tablet>;
@@ -28,13 +28,13 @@ test.afterAll(async () => {
 });
 
 const card = () => page.locator(`[data-card-id="${jobId}"]`);
-const column = (step: number) => page.locator(`.pcol[data-step="${step}"]`);
+const column = (lane: string) => page.locator(`.pcol[data-lane="${lane}"]`);
 const detail = () => page.getByTestId("detail");
 
 /** Drags the card by mouse to the middle of a column, in small steps as a hand would. */
-async function dragTo(step: number) {
+async function dragTo(lane: string) {
   const from = (await card().boundingBox())!;
-  const to = (await column(step).boundingBox())!;
+  const to = (await column(lane).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + 20);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 30, from.y + 24, { steps: 4 });
@@ -52,28 +52,33 @@ test("intake ends on the board; the finding comes first, then the panel sends it
   await expect(card()).toHaveAttribute("data-status", "QEBUL");
   await expect(card()).toContainText(az.panel.flags.noFinding);
 
-  // Without a finding there is nothing to send: the Baxış column refuses the drop.
-  await dragTo(1);
-  await expect(column(1)).toHaveAttribute("data-drop", "no");
-  await expect(column(1)).toHaveAttribute("data-note", az.panel.refuse.needFinding);
+  // Without a finding there is nothing to send: "Gözləyir" refuses the drop and says why.
+  await dragTo("waiting");
+  await expect(column("waiting")).toHaveAttribute("data-drop", "no");
+  await expect(column("waiting")).toHaveAttribute("data-note", az.panel.refuse.needFinding);
   await page.mouse.up();
   await t.cardStatus(jobId, "QEBUL");
 
   await detail().getByRole("link", { name: az.panel.moves.addFinding }).click();
   await t.addFinding("Arxa körpüdən səs gəlir", { part: "Yataq" });
+  // Now the drag goes through: the card lands in "Gözləyir", tagged with its own status.
   await page.goto(`/isler?id=${jobId}`);
-  await detail().getByRole("button", { name: az.panel.moves.sendToWarehouse }).click();
+  await dragTo("waiting");
+  await expect(column("waiting")).toHaveAttribute("data-drop", "over");
+  await page.mouse.up();
   await t.cardStatus(jobId, "BAXIS");
-  await expect(column(1)).toContainText("10-PN-404");
+  await expect(column("waiting").locator(`[data-card-id="${jobId}"]`)).toContainText(
+    az.status.BAXIS,
+  );
   // Saved, not only drawn: after a reload it is still there.
   await page.reload();
   await t.cardStatus(jobId, "BAXIS");
   await expect(detail()).toContainText(az.panel.wait.warehouse);
 });
 
-test("a column that is not the formen's refuses the card and says whose step it is", async () => {
-  await dragTo(2);
-  await expect(column(2)).toHaveAttribute("data-note", az.panel.refuse.warehouse);
+test("a lane that is not the formen's step refuses the card and says whose it is", async () => {
+  await dragTo("work");
+  await expect(column("work")).toHaveAttribute("data-note", az.panel.refuse.warehouse);
   await page.mouse.up();
   await t.cardStatus(jobId, "BAXIS");
 });
@@ -120,19 +125,36 @@ test("a step that needs a reason asks for it in the panel; keyboard opens and cl
   await reason.fill("Diferensial yatağı gəlməyib");
   await detail().getByRole("button", { name: az.panel.reason.confirm }).click();
   await t.cardStatus(jobId, "HISSE_GOZLEYIR");
-  await expect(card()).toContainText(az.panel.flags.waitingParts);
+  await expect(column("waiting").locator(`[data-card-id="${jobId}"]`)).toContainText(
+    az.status.HISSE_GOZLEYIR,
+  );
 
   await page.keyboard.press("Escape");
   await expect(detail()).toHaveCount(0);
   await expect(card()).toBeFocused();
 });
 
-test("dropping on Hazır opens the quality check", async () => {
+test("dropping on Hazır opens the quality check; Hazır back to Təmir asks why", async () => {
   await card().click();
   await detail().getByRole("button", { name: az.panel.moves.startWork }).click();
   await t.cardStatus(jobId, "TEMIRDE");
-  await dragTo(4);
-  await expect(column(4)).toHaveAttribute("data-drop", "over");
+  await dragTo("ready");
+  await expect(column("ready")).toHaveAttribute("data-drop", "over");
   await page.mouse.up();
   await expect(page).toHaveURL(new RegExp(`/is/${jobId}/yoxlama$`));
+  for (const label of Object.values(az.job.check)) await page.getByLabel(label).check();
+  await page.getByLabel(az.job.dashboardPhoto, { exact: true }).setInputFiles(photo("dashboard"));
+  await t.button(az.job.qcPass).click();
+  await t.status("HAZIR");
+
+  // A step back is a drag too, and the panel asks for its reason before anything moves.
+  await page.goto("/isler");
+  await dragTo("work");
+  await page.mouse.up();
+  const reason = detail().getByLabel(az.panel.reason.title.backToRepair);
+  await expect(reason).toBeFocused();
+  await t.cardStatus(jobId, "HAZIR");
+  await reason.fill("Əyləc yenə səs salır");
+  await detail().getByRole("button", { name: az.panel.reason.confirm }).click();
+  await t.cardStatus(jobId, "TEMIRDE");
 });

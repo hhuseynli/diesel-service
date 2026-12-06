@@ -78,9 +78,15 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
     minutes: number;
   }>(sql`
     WITH jobs AS (
+      -- Only cars on site and jobs that moved today, so the read stays small as years of
+      -- closed jobs pile up; their last event time is taken after that filter.
       SELECT j.*, (SELECT max(e.at) FROM job_status_events e WHERE e.job_order_id = j.id) AS since
         FROM job_orders j
        WHERE j.status <> 'LEGV'
+         AND ((j.status <> 'BAGLANDI' AND NOT j.car_released)
+              OR EXISTS (SELECT 1 FROM job_status_events e
+                          WHERE e.job_order_id = j.id
+                            AND e.at >= (baku_date()::timestamp AT TIME ZONE 'Asia/Baku')))
     )
     SELECT j.id, j.number, j.status, j.vin_snapshot AS vin,
            coalesce(vp.plate_display, j.plate_snapshot) AS plate,
@@ -329,7 +335,8 @@ export async function ustaLoads(db: Db | Tx): Promise<UstaLoad[]> {
   return rows;
 }
 
-const like = (q: string) => `%${q.trim()}%`;
+/** `%q%` for ILIKE, with the user's own `%`, `_` and `\` taken literally. */
+const like = (q: string) => `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`;
 
 export interface ClientRow {
   id: string;
@@ -394,7 +401,9 @@ export async function vehicleList(db: Db | Tx, q = ""): Promise<VehicleRow[]> {
       FROM vehicles v
       LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
      WHERE ${q.trim()} = '' OR v.vin ILIKE ${like(q)}
-        OR replace(vp.plate_display, '-', '') ILIKE ${like(q.replace(/[\s-]/g, ""))}
+        -- Current and former plates (spec 00, 3a; AC8): a plate always leads to its VIN.
+        OR EXISTS (SELECT 1 FROM vehicle_plates p WHERE p.vehicle_id = v.id
+                      AND replace(p.plate_display, '-', '') ILIKE ${like(q.replace(/[\s-]/g, ""))})
         OR concat_ws(' ', v.make, v.model) ILIKE ${like(q)}
      ORDER BY (SELECT max(j.created_at) FROM job_orders j WHERE j.vehicle_id = v.id) DESC NULLS LAST
      LIMIT 200`);

@@ -21,26 +21,25 @@ import {
   dropMove,
   FILTERS,
   inWorkshop,
+  LANE_OF,
+  LANES,
   matches,
-  STEP_OF,
-  STEP_STATUSES,
-  STEPS,
   timerTone,
   type Filter,
+  type Lane,
   type Move,
-  type Step,
 } from "@/lib/jobs/board";
+import type { JobStatus } from "@/lib/jobs/types";
 import { clearBay, loadBoard, loadPanel, moveCard, setBay, setUsta, type Why } from "./actions";
 import { BayMap } from "./BayMap";
 import { Card, type CardView } from "./Card";
 import { Detail, type Ask } from "./Detail";
 import { useCardDrag } from "./useCardDrag";
-import { worstPanel } from "./worst-case";
 
-// The formen panel (plan 04c): the workshop as a POS floor. Seven columns of cars, a strip
-// of counts that filter them, a detail panel beside them, and the bay map. Moves are
-// optimistic and roll back on refusal (K10); the board refreshes every 20 s, but never
-// under a finger.
+// The formen panel (plan 04c): the workshop as a POS floor. Four lanes of what the formen
+// does or waits on (each card tagged with its own status), a strip of counts that filter
+// them, a detail panel beside them, and the bay map. Moves are optimistic and roll back on
+// refusal (K10); the board refreshes every 20 s, but never while a finger is on the screen.
 
 const REFRESH_MS = 20_000;
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -51,6 +50,10 @@ interface Toast {
   retry?: () => void;
 }
 
+/** What makes a card "changed elsewhere" for the one-time highlight (K10). */
+const signature = (c: PanelCard) =>
+  [c.status, c.since, c.mechanic, c.bay, c.findings, c.checked, c.held].join("|");
+
 export function Board({
   initial,
   mechanics,
@@ -58,7 +61,7 @@ export function Board({
   openJob,
   sticker,
   odometerFlag,
-  frozen,
+  fixturePanels,
 }: {
   initial: BoardData;
   mechanics: { id: string; name: string }[];
@@ -69,12 +72,13 @@ export function Board({
   sticker: string | null;
   /** Intake flagged the odometer reading (plan 04, B6). */
   odometerFlag: boolean;
-  /** Fixture data (the dev worst case): nothing refreshes and nothing is saved. */
-  frozen: boolean;
+  /** Development fixtures (K13): panels come with the data, nothing refreshes or saves. */
+  fixturePanels: Record<string, JobPanel> | null;
 }) {
   const t = useTranslations("panel");
   const tp = useTranslations("job.progress");
   const router = useRouter();
+  const frozen = fixturePanels !== null;
 
   const [data, setData] = useState(initial);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
@@ -85,7 +89,6 @@ export function Board({
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"board" | "bays">("board");
-  const [closedOpen, setClosedOpen] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [flash, setFlash] = useState<Set<string>>(() => new Set(openJob ? [openJob] : []));
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -94,14 +97,20 @@ export function Board({
     () => navigator.onLine,
     () => true,
   );
-  const [unreachable, setOffline] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const offline = !online || unreachable;
   const [announcement, setAnnouncement] = useState("");
 
+  const shellRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  // A finger (or mouse button) is down anywhere on the panel: refreshes wait (K10).
   const pressed = useRef(false);
   const queued = useRef<BoardData | null>(null);
-  const mine = useRef(new Set<string>());
+  // Moves sent and not yet answered: a refresh read before them must not undo them.
+  const pending = useRef(new Map<string, JobStatus>());
+  // Cards this tablet moved recently, so their own change does not flash as someone else's.
+  const mine = useRef(new Map<string, number>());
+  const moveSeq = useRef(0);
   const flip = useRef<Map<string, DOMRect> | null>(null);
   const toastSeq = useRef(0);
   const performRef = useRef<
@@ -127,7 +136,7 @@ export function Board({
         tone,
       });
       const dup = card.plate !== null && (plates.get(card.plate) ?? 0) > 1;
-      out.set(card.id, { card, flags, tone, minutes, vinTail: dup ? card.vin.slice(-5) : null });
+      out.set(card.id, { card, flags, tone, minutes, vinTail: dup ? card.vin.slice(-6) : null });
     }
     return out;
   }, [data, elapsed]);
@@ -142,26 +151,23 @@ export function Board({
     [needle],
   );
 
-  const columns = useMemo(
+  // Cars on site, in their lane; a car that left today counts in the strip only.
+  const lanes = useMemo(
     () =>
-      STEPS.map((step) => ({
-        step,
-        cards: data.cards.filter((c) => STEP_STATUSES[step].includes(c.status) && found(c)),
+      LANES.map((lane) => ({
+        lane,
+        cards: data.cards.filter((c) => laneOf(c) === lane && found(c)),
       })),
     [data.cards, found],
   );
-
-  const onSite = [...views.values()].filter((v) => v.tone !== "none");
+  const onSite = [...views.values()].filter((v) => laneOf(v.card) !== null);
+  const leftToday = data.cards.length - onSite.length;
   const counts = Object.fromEntries(
     FILTERS.map((f) => [f, onSite.filter((v) => matches(v.flags, f)).length]),
   ) as Record<Filter, number>;
   const selected = selectedId ? (views.get(selectedId) ?? null) : null;
-  const detail = selected
-    ? frozen
-      ? worstPanel(selected.card)
-      : (panels[selected.card.id] ?? null)
-    : null;
-  const noMatches = needle !== "" && columns.every((c) => c.cards.length === 0);
+  const detail = selected ? ((fixturePanels ?? panels)[selected.card.id] ?? null) : null;
+  const noMatches = needle !== "" && lanes.every((c) => c.cards.length === 0);
 
   // --- Effects ------------------------------------------------------------------------
 
@@ -177,17 +183,23 @@ export function Board({
   }, []);
 
   const apply = useCallback((next: BoardData) => {
+    const recent = Date.now() - 30_000;
+    for (const [id, at] of mine.current) if (at < recent) mine.current.delete(id);
     setData((prev) => {
-      const before = new Map(prev.cards.map((c) => [c.id, c.since]));
-      const changed = next.cards
-        .filter((c) => before.has(c.id) && before.get(c.id) !== c.since && !mine.current.has(c.id))
+      const before = new Map(prev.cards.map((c) => [c.id, signature(c)]));
+      // A move still on its way keeps the card where the formen put it.
+      const cards = next.cards.map((c) => {
+        const to = pending.current.get(c.id);
+        return to ? (prev.cards.find((p) => p.id === c.id) ?? { ...c, status: to }) : c;
+      });
+      const changed = cards
+        .filter((c) => {
+          const was = before.get(c.id);
+          return (was === undefined || was !== signature(c)) && !mine.current.has(c.id);
+        })
         .map((c) => c.id);
-      const arrived = next.cards.filter((c) => !before.has(c.id)).map((c) => c.id);
-      if (changed.length + arrived.length > 0) {
-        setFlash(new Set([...changed, ...arrived]));
-      }
-      mine.current.clear();
-      return next;
+      if (changed.length > 0) setFlash(new Set(changed));
+      return { ...next, cards };
     });
     setLoadedAt(Date.now());
     setNow(Date.now());
@@ -195,14 +207,17 @@ export function Board({
 
   const refresh = useCallback(async () => {
     if (frozen) return;
+    const seq = moveSeq.current;
     try {
       const next = await loadBoard();
       if (!next) return router.refresh();
-      setOffline(false);
+      setUnreachable(false);
+      // Read before a later move was made: it would draw the card back. Ask again.
+      if (seq !== moveSeq.current) return;
       if (pressed.current) queued.current = next;
       else apply(next);
     } catch {
-      setOffline(true);
+      setUnreachable(true);
     }
   }, [apply, frozen, router]);
 
@@ -212,18 +227,48 @@ export function Board({
       if (document.visibilityState === "visible") void refresh();
     }, REFRESH_MS);
     const wake = () => document.visibilityState === "visible" && void refresh();
-    const online = () => {
-      setOffline(false);
+    const back = () => {
+      setUnreachable(false);
       void refresh();
     };
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", online);
+    window.addEventListener("online", back);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", wake);
-      window.removeEventListener("online", online);
+      window.removeEventListener("online", back);
     };
   }, [frozen, refresh]);
+
+  // Any finger down on the panel holds refreshes back until every finger has lifted; a
+  // touch that turns into a scroll is cancelled as a pointer but still ends with touchend.
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const down = () => {
+      pressed.current = true;
+    };
+    const release = () => {
+      pressed.current = false;
+      const next = queued.current;
+      if (!next) return;
+      queued.current = null;
+      // After the card has settled, not under it.
+      setTimeout(() => (pressed.current ? (queued.current = next) : apply(next)), 250);
+    };
+    const pointerUp = (e: PointerEvent) => e.pointerType !== "touch" && release();
+    const touchEnd = (e: TouchEvent) => e.touches.length === 0 && release();
+    shell.addEventListener("pointerdown", down, { capture: true });
+    window.addEventListener("pointerup", pointerUp);
+    window.addEventListener("touchend", touchEnd);
+    window.addEventListener("touchcancel", touchEnd);
+    return () => {
+      shell.removeEventListener("pointerdown", down, { capture: true });
+      window.removeEventListener("pointerup", pointerUp);
+      window.removeEventListener("touchend", touchEnd);
+      window.removeEventListener("touchcancel", touchEnd);
+    };
+  }, [apply]);
 
   // A flash shows once (K10).
   useEffect(() => {
@@ -239,7 +284,7 @@ export function Board({
     let live = true;
     loadPanel(selectedId)
       .then((p) => live && p && setPanels((all) => ({ ...all, [p.id]: p })))
-      .catch(() => live && setOffline(true));
+      .catch(() => live && setUnreachable(true));
     return () => {
       live = false;
     };
@@ -275,13 +320,17 @@ export function Board({
 
   // --- Actions ------------------------------------------------------------------------
 
-  const why = (w: Why) => t(`why.${w}`);
+  const why = (w: Why | "offline") => t(`why.${w}`);
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
     setAsk(null);
     if (id) setFocusId(id);
   }, []);
+
+  function laneLabel(lane: Lane | null): string {
+    return lane ? t(`lanes.${lane}`) : tp("p5");
+  }
 
   const perform = useCallback(
     async (card: PanelCard, move: Move, reason?: string, dropped?: DOMRect) => {
@@ -296,12 +345,7 @@ export function Board({
       }
       const plate = card.plate ?? t("card.noPlate");
       if (offline) {
-        toast(
-          t("states.failed", {
-            plate,
-            why: t("why.offline"),
-          }),
-        );
+        toast(t("states.failed", { plate, why: why("offline") }));
         return;
       }
       const prev = {
@@ -310,7 +354,9 @@ export function Board({
         minutesInStatus: card.minutesInStatus,
       };
       snapshot(dropped ? { id: card.id, rect: dropped } : undefined);
-      mine.current.add(card.id);
+      moveSeq.current += 1;
+      pending.current.set(card.id, move.to);
+      mine.current.set(card.id, Date.now());
       setData((d) => ({
         ...d,
         cards: d.cards.map((c) =>
@@ -319,9 +365,20 @@ export function Board({
             : c,
         ),
       }));
-      setAnnouncement(t("states.moved", { plate, step: tp(`p${STEP_OF[move.to]}`) }));
-      if (frozen) return;
-      const result = await moveCard(card.id, move.id, reason ?? "");
+      setAnnouncement(t("states.moved", { plate, step: laneLabel(LANE_OF[move.to]) }));
+      if (frozen) {
+        pending.current.delete(card.id);
+        return;
+      }
+      let result: Awaited<ReturnType<typeof moveCard>>;
+      try {
+        result = await moveCard(card.id, move.id, reason ?? "");
+      } catch {
+        setUnreachable(true);
+        result = { ok: false, why: "generic" };
+      }
+      pending.current.delete(card.id);
+      moveSeq.current += 1;
       if (result.ok) {
         void refresh();
         return;
@@ -331,15 +388,14 @@ export function Board({
         ...d,
         cards: d.cards.map((c) => (c.id === card.id ? { ...c, ...prev } : c)),
       }));
-      setAnnouncement(t("states.failed", { plate, why: why(result.why) }));
-      toast(
-        t("states.failed", { plate, why: why(result.why) }),
-        () => void performRef.current?.({ ...card, ...prev }, move, reason),
-      );
+      const text = t("states.failed", { plate, why: why(result.why) });
+      setAnnouncement(text);
+      toast(text, () => void performRef.current?.({ ...card, ...prev }, move, reason));
+      if (result.why === "changed") void refresh();
     },
-    // `why` and `snapshot` read only refs and translations.
+    // `why`, `snapshot` and `laneLabel` read only refs and translations.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [elapsed, frozen, offline, refresh, router, select, t, toast, tp],
+    [elapsed, frozen, offline, refresh, router, select, t, toast],
   );
 
   useEffect(() => {
@@ -348,7 +404,13 @@ export function Board({
 
   const panelAction = async (fn: () => Promise<{ ok: boolean; why?: Why }>, card: PanelCard) => {
     if (frozen) return;
-    const result = await fn();
+    let result: { ok: boolean; why?: Why };
+    try {
+      result = await fn();
+    } catch {
+      setUnreachable(true);
+      result = { ok: false, why: "generic" };
+    }
     if (!result.ok) {
       toast(
         t("states.failed", {
@@ -364,41 +426,33 @@ export function Board({
 
   const drag = useCardDrag(boardRef, {
     disabled: offline,
-    onActive: (active) => {
-      pressed.current = active;
-      if (!active && queued.current) {
-        const next = queued.current;
-        queued.current = null;
-        // After the card has settled, not under it.
-        setTimeout(() => apply(next), 250);
-      }
-    },
-    target: (id, step) => {
+    target: (id, lane) => {
       const card = views.get(id)?.card;
       if (!card) return { ok: false };
-      if (dropMove(card, step)) return { ok: true };
-      if (step === STEP_OF[card.status]) return { ok: false };
-      return { ok: false, note: refusal(card, step) };
+      if (dropMove(card, lane)) return { ok: true };
+      if (lane === laneOf(card)) return { ok: false };
+      return { ok: false, note: refusal(card, lane) };
     },
-    onDrop: (id, step, rect) => {
+    onDrop: (id, lane, rect) => {
       const card = views.get(id)?.card;
-      const move = card && dropMove(card, step);
+      const move = card && dropMove(card, lane);
       if (card && move) void perform(card, move, undefined, rect);
     },
   });
 
-  function refusal(card: PanelCard, step: Step): string {
-    if (step === 1 && card.status === "QEBUL") return t("refuse.needFinding");
-    if (step === 2) return t("refuse.warehouse");
-    if (step === 3 && STEP_OF[card.status] === 2) return t("refuse.approval");
-    if (step === 6) return t("refuse.payment");
+  function refusal(card: PanelCard, lane: Lane): string {
+    if (card.held) return t("wait.management");
+    if (lane === "waiting" && card.status === "QEBUL") return t("refuse.needFinding");
+    const at = card.status;
+    if (at === "BAXIS" || at === "QIYMETLENDIRME") return t("refuse.warehouse");
+    if (at === "TESDIQ_GOZLEYIR") return t("refuse.approval");
     return t("refuse.order");
   }
 
-  // --- Keyboard: arrows move between cards and columns; Enter opens -------------------
+  // --- Keyboard: arrows move between cards and lanes; Enter opens ---------------------
 
   const onCardKey = (e: KeyboardEvent<HTMLElement>, id: string) => {
-    const cols = columns.filter((c) => c.cards.length > 0 && (c.step !== 6 || closedOpen));
+    const cols = lanes.filter((c) => c.cards.length > 0);
     const ci = cols.findIndex((c) => c.cards.some((x) => x.id === id));
     if (ci < 0) return;
     const ri = cols[ci]!.cards.findIndex((x) => x.id === id);
@@ -411,10 +465,6 @@ export function Board({
     }
     if (e.key === "Home") next = cols[ci]!.cards[0]?.id;
     if (e.key === "End") next = cols[ci]!.cards.at(-1)?.id;
-    if (e.key === "Escape" && selectedId) {
-      select(null);
-      return;
-    }
     if (next) {
       e.preventDefault();
       setFocusId(next);
@@ -443,14 +493,14 @@ export function Board({
     [drag, select, selectedId],
   );
 
-  const firstFocusable = focusId ?? columns.find((c) => c.cards.length > 0)?.cards[0]?.id ?? null;
+  const firstFocusable = focusId ?? lanes.find((c) => c.cards.length > 0)?.cards[0]?.id ?? null;
 
   // --- Render -------------------------------------------------------------------------
 
-  const empty = data.cards.length === 0;
+  const empty = onSite.length === 0;
 
   return (
-    <div className="pboard-shell" data-panel={selected ? "open" : undefined}>
+    <div className="pboard-shell" ref={shellRef} data-panel={selected ? "open" : undefined}>
       <header className="ptop">
         <h1 className="ptop-title">{t("title")}</h1>
         <div className="psearch" role="search">
@@ -519,6 +569,13 @@ export function Board({
             <span className="num">{counts[f]}</span>
           </button>
         ))}
+        {leftToday > 0 && (
+          <Link href="/tarixce" className="pfilter left">
+            <Icon name="check" size={16} />
+            {t("filters.leftToday")}
+            <span className="num">{leftToday}</span>
+          </Link>
+        )}
       </div>
 
       <div className="pwork">
@@ -535,70 +592,46 @@ export function Board({
             </Link>
           </div>
         ) : (
-          <div className="pboard" ref={boardRef} data-closed={closedOpen ? "open" : undefined}>
-            {columns.map(({ step, cards }) => {
-              const closed = step === 6;
-              const collapsed = closed && !closedOpen;
-              return (
-                <section
-                  key={step}
-                  className="pcol"
-                  data-step={step}
-                  data-tint={step}
-                  data-collapsed={collapsed || undefined}
-                  aria-labelledby={`pcol-${step}`}
-                >
-                  <h2 id={`pcol-${step}`} className="pcol-head">
-                    {closed ? (
-                      <button
-                        type="button"
-                        className="pcol-toggle"
-                        aria-expanded={closedOpen}
-                        onClick={() => setClosedOpen(!closedOpen)}
-                        aria-label={t(closedOpen ? "column.close" : "column.open", {
-                          step: tp(`p${step}`),
-                        })}
-                      >
-                        <span className="pcol-name">{tp(`p${step}`)}</span>
-                        <span className="pcol-count num">{cards.length}</span>
-                      </button>
-                    ) : (
-                      <>
-                        <span className="pcol-name">{tp(`p${step}`)}</span>
-                        <span className="pcol-count num" data-testid={`count-${step}`}>
-                          {cards.length}
-                        </span>
-                      </>
-                    )}
-                  </h2>
-                  {!collapsed && (
-                    <div className="pcol-cards">
-                      {cards.length === 0 && (
-                        <p className="pcol-empty">{needle ? t("searchNone") : t("column.empty")}</p>
-                      )}
-                      {cards.map((c) => {
-                        const v = views.get(c.id)!;
-                        return (
-                          <Card
-                            key={c.id}
-                            view={v}
-                            selected={selectedId === c.id}
-                            dimmed={!matches(v.flags, filter)}
-                            flash={flash.has(c.id)}
-                            focusable={firstFocusable === c.id}
-                            stepLabel={tp(`p${step}`)}
-                            onOpen={openCard}
-                            onPointerDown={drag.onPointerDown}
-                            onKeyDown={onCardKey}
-                          />
-                        );
-                      })}
-                      {closed && <p className="pcol-sub muted small">{t("column.closedToday")}</p>}
-                    </div>
+          <div className="pboard" ref={boardRef}>
+            {lanes.map(({ lane, cards }) => (
+              <section
+                key={lane}
+                className="pcol"
+                data-lane={lane}
+                data-tint={lane}
+                aria-labelledby={`pcol-${lane}`}
+              >
+                <h2 id={`pcol-${lane}`} className="pcol-head">
+                  <span className="pcol-name">{t(`lanes.${lane}`)}</span>
+                  <span className="pcol-count num" data-testid={`count-${lane}`}>
+                    {cards.length}
+                  </span>
+                </h2>
+                <div className="pcol-cards">
+                  {cards.length === 0 && (
+                    <p className="pcol-empty">{needle ? t("searchNone") : t("column.empty")}</p>
                   )}
-                </section>
-              );
-            })}
+                  {cards.map((c) => {
+                    const v = views.get(c.id)!;
+                    return (
+                      <Card
+                        key={c.id}
+                        view={v}
+                        lane={lane}
+                        selected={selectedId === c.id}
+                        dimmed={!matches(v.flags, filter)}
+                        flash={flash.has(c.id)}
+                        focusable={firstFocusable === c.id}
+                        laneLabel={t(`lanes.${lane}`)}
+                        onOpen={openCard}
+                        onPointerDown={drag.onPointerDown}
+                        onKeyDown={onCardKey}
+                      />
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
         {noMatches && view === "board" && (
@@ -679,6 +712,11 @@ export function Board({
       </p>
     </div>
   );
+}
+
+/** A card's lane, or null once its car has left (handed over, closed). */
+function laneOf(c: PanelCard): Lane | null {
+  return c.carReleased ? null : LANE_OF[c.status];
 }
 
 function subscribeOnline(onChange: () => void) {

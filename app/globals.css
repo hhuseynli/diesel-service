@@ -2104,37 +2104,27 @@ a.result:hover {
   --detail-w: 320px;
 }
 
-[data-tint="0"] {
+[data-tint="intake"] {
   --tint-bg: #f1f5fd;
   --tint-head: #dce7fa;
   --tint-ink: #1e3a8a;
 }
-[data-tint="1"] {
-  --tint-bg: #fdf4ea;
-  --tint-head: #f9e1c7;
+[data-tint="waiting"] {
+  --tint-bg: #fdf6ea;
+  --tint-head: #f8e3c4;
   --tint-ink: #7c2d12;
 }
-[data-tint="2"] {
-  --tint-bg: #fefae8;
-  --tint-head: #f6e9a8;
-  --tint-ink: #713f12;
-}
-[data-tint="3"] {
+[data-tint="work"] {
   --tint-bg: #f4f1fc;
   --tint-head: #e2dbf7;
   --tint-ink: #3b2a7a;
 }
-[data-tint="4"] {
+[data-tint="ready"] {
   --tint-bg: #eef8f1;
   --tint-head: #cfeed8;
   --tint-ink: #14532d;
 }
-[data-tint="5"] {
-  --tint-bg: #ecf6f7;
-  --tint-head: #c9e8ec;
-  --tint-ink: #134e4a;
-}
-[data-tint="6"] {
+[data-tint="left"] {
   --tint-bg: #f0f2f5;
   --tint-head: #dfe3ea;
   --tint-ink: #374151;
@@ -2552,11 +2542,11 @@ a.result:hover {
 }
 
 .pboard {
-  --col-min: 128px;
+  --col-min: 200px;
   display: grid;
   flex: 1;
-  grid-template-columns: repeat(6, minmax(var(--col-min), 1fr)) auto;
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(var(--col-min), 1fr));
+  gap: 8px;
   min-height: 0;
   overflow-x: auto;
   overscroll-behavior: contain;
@@ -2606,56 +2596,6 @@ a.result:hover {
   background: rgba(255, 255, 255, 0.75);
   color: var(--ink);
   font-size: 16px;
-}
-
-.pcol-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pcol[data-collapsed] {
-  width: 48px;
-}
-
-.pcol[data-collapsed] .pcol-head {
-  height: 100%;
-  padding: 0;
-  border-radius: 12px;
-}
-
-.pcol[data-collapsed] .pcol-toggle {
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 12px 0;
-}
-
-.pcol[data-collapsed] .pcol-name {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-}
-
-.pboard[data-closed="open"] .pcol[data-step="6"] {
-  width: 200px;
-}
-
-/* The open panel takes the place of the closed jobs' rail. */
-.pboard-shell[data-panel="open"] .pcol[data-step="6"] {
-  display: none;
-}
-
-.pboard-shell[data-panel="open"] .pboard {
-  grid-template-columns: repeat(6, minmax(var(--col-min), 1fr));
 }
 
 .pcol-cards {
@@ -2721,17 +2661,18 @@ a.result:hover {
   background: rgba(28, 110, 235, 0.06);
 }
 
-/* Card */
+/* Card: two dense lines; a narrow lane moves the vehicle to its own line. */
 
 .pcard {
   position: relative;
-  display: flex;
+  display: grid;
   flex: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "plate vehicle time" "meta meta meta";
+  align-items: center;
+  gap: 4px 8px;
   width: 100%;
-  padding: 8px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -2748,6 +2689,27 @@ a.result:hover {
     transform 120ms var(--ease-out),
     opacity 150ms ease,
     border-color 150ms ease;
+}
+
+.t-lead {
+  display: none;
+}
+
+@container cards (max-width: 279px) {
+  .pcard {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "plate time" "vehicle vehicle" "meta meta";
+  }
+}
+
+@container cards (max-width: 229px) {
+  .t-full {
+    display: none;
+  }
+
+  .t-lead {
+    display: inline;
+  }
 }
 
 button.pcard:active:not(:disabled) {
@@ -2797,25 +2759,17 @@ button.pcard:active:not(:disabled) {
   }
 }
 
-.pcard-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-}
-
-.pcard-plate {
-  overflow: hidden;
+.pc-plate {
+  grid-area: plate;
   font-size: 17px;
   font-weight: 700;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pcard-plate.none {
+.pc-plate.none {
+  justify-self: start;
   padding: 0 6px;
   border: 1.5px dashed var(--ink-2);
   border-radius: 6px;
@@ -2824,183 +2778,119 @@ button.pcard:active:not(:disabled) {
   font-weight: 600;
 }
 
-.pcard-usta {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
+.pc-vehicle {
+  grid-area: vehicle;
   min-width: 0;
-}
-
-.pcard-usta-name {
-  display: none;
-  max-width: 96px;
   overflow: hidden;
   color: var(--ink-2);
-  font-size: 14px;
-  line-height: 18px;
+  font-size: 15px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pcard-usta-meta,
-.t-lead {
-  display: none;
-}
-
-/* A narrow column (the panel open on a 1280 tablet): the plate takes the whole top line and
-   the usta's initials move down beside the timer, so no plate is ever cut. */
-@container cards (max-width: 150px) {
-  .pcard-top .pcard-usta {
-    display: none;
-  }
-
-  .pcard-usta-meta {
-    display: inline-flex;
-  }
-
-  .t-lead {
-    display: inline;
-  }
-
-  .t-lead ~ .t-full,
-  .t-full:has(~ .t-lead) {
-    display: none;
-  }
-
-  .pcard-usta-meta .avatar {
-    width: 26px;
-    height: 26px;
-  }
-
-  .pcard {
-    padding: 7px;
-  }
-
-  .pcard-meta {
-    gap: 4px;
-  }
-
-  .pcard-time {
-    gap: 3px;
-    padding: 0 6px 0 4px;
-  }
-
-  .pcard-plate {
-    overflow: visible;
-  }
-}
-
-@container cards (min-width: 200px) {
-  .pcard {
-    padding: 10px;
-  }
-
-  .pcard-usta-name {
-    display: inline;
-  }
-}
-
-.avatar.xs {
-  width: 28px;
-  height: 28px;
-  font-size: 14px;
-}
-
-.avatar.empty {
-  border: 1.5px dashed var(--ink-2);
-  background: none;
-  color: var(--ink-2);
-}
-
-.pcard-vin {
-  margin-top: -4px;
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: 14px;
-  line-height: 18px;
-}
-
-.pcard-vehicle {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 15px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.pcard-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.pcard-time,
-.pcard-bay {
+.pc-time {
   display: inline-flex;
+  grid-area: time;
   align-items: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 8px 0 6px;
+  height: 24px;
+  padding: 0 7px 0 5px;
   border-radius: 6px;
+  background: var(--gray);
+  color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.pcard-time {
-  background: var(--gray);
-  color: var(--ink-2);
-}
-
-.pcard-time.amber {
+.pc-time.amber {
   background: var(--amber-soft);
   color: var(--warn-text);
 }
 
-.pcard-time.red {
+.pc-time.red {
   background: var(--err-soft);
   color: var(--err-text);
 }
 
-.pcard-bay {
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  color: var(--ink-2);
+.pc-time.none {
+  background: none;
 }
 
-.pcard-flags {
+.pc-meta {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  grid-area: meta;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.pc-usta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 120px;
+}
+
+.pc-usta-name {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-tag.status {
   gap: 4px;
+  height: 24px;
+  font-size: 14px;
+}
+
+.pc-bay,
+.pc-vin {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pc-vin {
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+.avatar.xs {
+  width: 24px;
+  height: 24px;
+  font-size: 13px;
 }
 
 .flag {
   display: inline-flex;
-  align-items: flex-start;
-  gap: 5px;
+  align-items: center;
+  gap: 4px;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  padding: 3px 8px 3px 6px;
+  height: 24px;
+  padding: 0 7px 0 5px;
   border-radius: 6px;
   background: var(--gray);
   color: var(--ink);
   font-size: 14px;
   font-weight: 500;
-  line-height: 18px;
+  white-space: nowrap;
 }
 
-.flag .icon {
-  margin-top: 1.5px;
-}
-
-.flag.clientApproval,
-.flag.waitingParts,
 .flag.noFinding,
 .flag.held {
   background: var(--amber-soft);
@@ -3008,7 +2898,6 @@ button.pcard:active:not(:disabled) {
 }
 
 .flag.noUsta {
-  padding: 2px 7px 2px 5px;
   border: 1px dashed var(--ink-2);
   background: none;
   color: var(--ink-2);
@@ -3017,6 +2906,10 @@ button.pcard:active:not(:disabled) {
 .flag.checked {
   background: var(--ok-soft);
   color: var(--ok-text);
+}
+
+.pfilter.left {
+  color: var(--ink-2);
 }
 
 /* States */
@@ -3864,7 +3757,7 @@ button.pcard:active:not(:disabled) {
 
 @media (max-width: 900px), (orientation: portrait) and (max-width: 1024px) {
   .pboard {
-    --col-min: 220px;
+    --col-min: 240px;
   }
 
   .ptop {

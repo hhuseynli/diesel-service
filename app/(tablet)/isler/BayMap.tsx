@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Icon } from "@/app/_ui/Icon";
 import { durationParts, initials } from "@/lib/format";
-import { STEP_OF } from "@/lib/jobs/board";
+import { LANE_OF } from "@/lib/jobs/board";
 import type { Bay } from "@/lib/intake/panel";
 import type { CardView } from "./Card";
 
@@ -23,7 +23,7 @@ export function BayMap({
   onOpen: (id: string) => void;
 }) {
   const t = useTranslations("panel");
-  const tp = useTranslations("job.progress");
+  const ts = useTranslations("status");
   const td = useTranslations("ui.durationShort");
 
   if (bays.length === 0) {
@@ -77,24 +77,24 @@ export function BayMap({
             );
           }
           const d = durationParts(v.minutes);
-          const step = STEP_OF[v.card.status];
+          const status = v.card.status;
           return (
             <button
               key={b.id}
               type="button"
               className="pbay"
-              data-tint={step}
+              data-tint={LANE_OF[status] ?? "left"}
               data-selected={selectedId === v.card.id || undefined}
               style={area}
               onClick={() => onOpen(v.card.id)}
               aria-label={t("bays.label", {
                 name: b.name,
-                state: `${v.card.plate ?? t("card.noPlate")}, ${tp(`p${step}`)}`,
+                state: `${v.card.plate ?? t("card.noPlate")}, ${ts(status)}`,
               })}
             >
               <span className="pbay-head">
                 <span className="pbay-code">{b.code}</span>
-                <span className="pbay-step">{tp(`p${step}`)}</span>
+                <span className="pbay-step">{ts(status)}</span>
               </span>
               <span className="pbay-plate">{v.card.plate ?? t("card.noPlate")}</span>
               <span className="pbay-vehicle">
@@ -130,12 +130,12 @@ export function BayMap({
                 <button
                   type="button"
                   className="pbay-chip"
-                  data-tint={STEP_OF[v.card.status]}
+                  data-tint={LANE_OF[v.card.status] ?? "left"}
                   data-selected={selectedId === v.card.id || undefined}
                   onClick={() => onOpen(v.card.id)}
                 >
                   <strong>{v.card.plate ?? t("card.noPlate")}</strong>
-                  <span className="muted">{tp(`p${STEP_OF[v.card.status]}`)}</span>
+                  <span className="muted">{ts(v.card.status)}</span>
                 </button>
               </li>
             ))}

@@ -4,7 +4,7 @@ import { requireSessionUser } from "@/lib/auth/context";
 import { getDb } from "@/lib/db/client";
 import { initials } from "@/lib/format";
 import { ustaLoads } from "@/lib/intake/panel";
-import { STEP_OF } from "@/lib/jobs/board";
+import { LANE_OF } from "@/lib/jobs/board";
 import { Shell } from "../_pos/Shell";
 
 // Ustalar (plan 04c, K12): who is working on what, and who is free. An usta is on a job as
@@ -14,7 +14,7 @@ export default async function UstasPage() {
   await requireSessionUser();
   const loads = await ustaLoads(getDb());
   const t = await getTranslations("panel.ustas");
-  const tp = await getTranslations("job.progress");
+  const ts = await getTranslations("status");
   const tc = await getTranslations("panel.card");
   return (
     <Shell active="ustas">
@@ -37,10 +37,10 @@ export default async function UstasPage() {
                 <ul>
                   {u.jobs.map((j) => (
                     <li key={j.id}>
-                      <Link href={`/isler?id=${j.id}`} data-tint={STEP_OF[j.status]}>
+                      <Link href={`/isler?id=${j.id}`} data-tint={LANE_OF[j.status] ?? "left"}>
                         <strong className="num">{j.plate ?? tc("noPlate")}</strong>
                         <span className="muted">{j.vehicle}</span>
-                        <span>{tp(`p${STEP_OF[j.status]}`)}</span>
+                        <span>{ts(j.status)}</span>
                       </Link>
                     </li>
                   ))}

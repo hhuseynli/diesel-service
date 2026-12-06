@@ -32,6 +32,7 @@ import {
 import { Quantity } from "@/lib/money";
 import { requirePermission } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
+import { formenMoves, type MoveId } from "@/lib/jobs/board";
 
 // The formen's work on the tablet (spec 01; plan 04): receiving a car, inspection, and
 // the workshop steps up to handover. The database enforces the preconditions of each
@@ -382,6 +383,35 @@ export async function sendToWarehouse(tx: Tx, jobId: string): Promise<void> {
 /** Start work (TEMIRDE). Until stock issues exist, every parts request must be settled (B8). */
 export async function startWork(tx: Tx, jobId: string): Promise<void> {
   await moveJob(tx, jobId, "TEMIRDE", "audit.workStarted");
+}
+
+/** A move the board did not offer for the job as it stands now (plan 04c, K4). */
+export class MoveNotOfferedError extends ClientInputError {}
+
+/**
+ * A move from the formen panel. The server decides what is offered, from the job as it
+ * stands (status, findings, a hold), with the same rules as the board (lib/jobs/board);
+ * the quality check and the handover are recorded on their own screens.
+ */
+export async function moveFromBoard(
+  tx: Tx,
+  jobId: string,
+  move: MoveId,
+  reason: string,
+): Promise<void> {
+  const { rows } = await tx.execute<{ status: JobStatus; findings: number; held: boolean }>(sql`
+    SELECT j.status,
+           (SELECT count(*) FROM inspection_findings f WHERE f.job_order_id = j.id)::int AS findings,
+           coalesce(j.contract_decision = 'HOLD_FOR_MANAGEMENT', false) AS held
+      FROM job_orders j WHERE j.id = ${jobId} FOR UPDATE`);
+  const job = rows[0];
+  const offered = job && formenMoves(job).find((m) => m.id === move);
+  if (!offered || offered.kind === "form") throw new MoveNotOfferedError(`${move} is not offered`);
+  if (move === "sendToWarehouse") return sendToWarehouse(tx, jobId);
+  if (move === "startWork") return startWork(tx, jobId);
+  if (move === "waitForParts") return waitForParts(tx, jobId, reason);
+  if (move === "backToRepair") return backToRepair(tx, jobId, reason);
+  throw new MoveNotOfferedError(`${move} is not a board move`);
 }
 
 /** "Hissə gözlənilir" from the board (plan 04c, K4): a part turned out missing during work. */

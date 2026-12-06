@@ -7,7 +7,7 @@ import { boardData } from "@/lib/intake/panel";
 import { mechanics } from "@/lib/intake/queries";
 import { Shell } from "../_pos/Shell";
 import { Board } from "./Board";
-import { worstCase, WORST_MECHANICS } from "./worst-case";
+import { worstCase, worstPanel, WORST_MECHANICS } from "./worst-case";
 
 // The formen panel (plan 04c): the board on the database. In development `?data=worst`
 // and `?data=empty` swap in fixtures at this one boundary to stress the layout (K13).
@@ -43,7 +43,9 @@ export default async function BoardPage({
         openJob={openJob}
         sticker={sticker}
         odometerFlag={q.od === "1"}
-        frozen={fixture !== null}
+        fixturePanels={
+          fixture ? Object.fromEntries(data.cards.map((c) => [c.id, worstPanel(c)])) : null
+        }
       />
       {dev && (
         <nav className="pdev" aria-label={t("label")}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import type { Step } from "@/lib/jobs/board";
+import type { Lane } from "@/lib/jobs/board";
 
 // Dragging a card to another column (plan 04c, K4; Emil Kowalski's gesture rules): the card
 // tracks the finger 1:1 through direct transform writes, never React state per move; the
@@ -17,10 +17,8 @@ export interface DropTarget {
 
 interface Options {
   /** Whether `cardId` may be dropped on `step`, and if not, why. */
-  target: (cardId: string, step: Step) => DropTarget;
-  onDrop: (cardId: string, step: Step, from: DOMRect) => void;
-  /** Called on press and release, so live updates wait for the finger to lift (K10). */
-  onActive?: (active: boolean) => void;
+  target: (cardId: string, step: Lane) => DropTarget;
+  onDrop: (cardId: string, step: Lane, from: DOMRect) => void;
   disabled?: boolean;
 }
 
@@ -35,8 +33,8 @@ interface Drag {
   ghost?: HTMLElement;
   dx: number;
   dy: number;
-  columns: { step: Step; el: HTMLElement; rect: DOMRect; ok: boolean }[];
-  over: Step | null;
+  columns: { step: Lane; el: HTMLElement; rect: DOMRect; ok: boolean }[];
+  over: Lane | null;
   frame: number;
 }
 
@@ -57,7 +55,6 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       drag.current = null;
       if (!d) return;
       cancelAnimationFrame(d.frame);
-      opts.current.onActive?.(false);
       if (!d.started) return;
       suppressClick.current = Date.now();
       const root = board.current;
@@ -123,8 +120,8 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       d.ghost = ghost;
       d.card.setAttribute("data-lifted", "");
       root.setAttribute("data-dragging", "");
-      d.columns = Array.from(root.querySelectorAll<HTMLElement>("[data-step]")).map((el) => {
-        const step = Number(el.dataset.step) as Step;
+      d.columns = Array.from(root.querySelectorAll<HTMLElement>("[data-lane]")).map((el) => {
+        const step = el.dataset.lane as Lane;
         const t = opts.current.target(d.id, step);
         el.setAttribute("data-drop", t.ok ? "ok" : "no");
         if (!t.ok && t.note) el.setAttribute("data-note", t.note);
@@ -206,7 +203,6 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       over: null,
       frame: 0,
     };
-    opts.current.onActive?.(true);
   }, []);
 
   /** True right after a drag ended, so its release does not also open the card. */

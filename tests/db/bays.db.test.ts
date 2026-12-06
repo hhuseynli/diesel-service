@@ -7,7 +7,7 @@ import type { Tx } from "@/lib/db/types";
 import { ReasonRequiredError } from "@/lib/intake";
 import { boardData } from "@/lib/intake/panel";
 import { cancelJob } from "@/lib/jobs";
-import { assignBay, releaseBay } from "@/lib/workshop";
+import { assignBay, BayTakenError, releaseBay } from "@/lib/workshop";
 import { createUser } from "./fixtures";
 import { createTestDb, sqlstateOf, type TestDb } from "./helpers";
 import { newClient, newJob, newVehicle, PATH_TO, walk } from "./jobs-fixtures";
@@ -99,7 +99,7 @@ describe("bays (K9)", () => {
     expect(await bayOf(a.id)).toBe(lift);
 
     // The lift is taken.
-    expect(await sqlstateOf(as(formen, (tx) => assignBay(tx, b.id, lift)))).toBe("23505");
+    await expect(as(formen, (tx) => assignBay(tx, b.id, lift))).rejects.toThrow(BayTakenError);
 
     // Moving the car frees the lift; its old row stays, ended by the formen.
     await as(formen, (tx) => assignBay(tx, a.id, bay));
@@ -196,5 +196,43 @@ describe("bays (K9)", () => {
     expect(board.cards.find((c) => c.id === job.id)?.bay).toBe("L1");
     expect(board.bays.find((b) => b.id === lift)?.jobId).toBe(job.id);
     expect(board.bays.some((b) => b.id === bay)).toBe(false);
+  });
+
+  it("history is never written by hand, and only the formen or management end a row (0038)", async () => {
+    const job = await jobAt("TEMIRDE", "BK");
+    expect(
+      await sqlstateOf(
+        as(formen, (tx) =>
+          tx.insert(bayAssignments).values({
+            jobOrderId: job.id,
+            bayId: lift,
+            endedAt: new Date("2026-01-01T00:00:00Z"),
+            endedBy: manager,
+            endReason: "uydurma",
+          }),
+        ),
+      ),
+    ).toBe("DM005");
+    await as(formen, (tx) => assignBay(tx, job.id, lift));
+    expect(
+      await sqlstateOf(
+        as(cashier, (tx) =>
+          tx
+            .update(bayAssignments)
+            .set({ endedAt: sql`now()`, endedBy: sql`current_actor()`, endReason: "x" })
+            .where(eq(bayAssignments.jobOrderId, job.id)),
+        ),
+      ),
+    ).toBe("DM007");
+    // Management may move cars too (PLACE_CAR).
+    await as(manager, (tx) => releaseBay(tx, job.id, "Rəhbərlik çıxardı"));
+    expect(await bayOf(job.id)).toBeNull();
+  });
+
+  it("a cancelled job frees its bay, as whoever cancelled it", async () => {
+    const job = await jobAt("BAXIS", "BL");
+    await as(formen, (tx) => assignBay(tx, job.id, lift));
+    await as(manager, (tx) => cancelJob(tx, job.id, "Müştəri imtina etdi"));
+    expect(await bayOf(job.id)).toBeNull();
   });
 });

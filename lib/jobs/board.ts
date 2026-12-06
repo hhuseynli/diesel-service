@@ -35,6 +35,29 @@ export const STEP_STATUSES: Record<Step, JobStatus[]> = {
   6: ["BAGLANDI"],
 };
 
+/**
+ * The formen's board (plan 04c, K3 as revised): four lanes for what he does or waits on.
+ * The warehouse's, the client's and the cashier's steps fold into "Gözləyir"; every card
+ * still carries its own status as a tag. Cars that left (handed over, closed) are not on it.
+ */
+export const LANES = ["intake", "waiting", "work", "ready"] as const;
+export type Lane = (typeof LANES)[number];
+
+export const LANE_OF: Record<JobStatus, Lane | null> = {
+  QEBUL: "intake",
+  BAXIS: "waiting",
+  QIYMETLENDIRME: "waiting",
+  TESDIQ_GOZLEYIR: "waiting",
+  HISSE_GOZLEYIR: "waiting",
+  TESDIQLENDI: "work",
+  TEMIRDE: "work",
+  HAZIR: "ready",
+  ODENILDI: "ready",
+  TEHVIL_VERILDI: null,
+  BAGLANDI: null,
+  LEGV: null,
+};
+
 export type MoveId =
   "sendToWarehouse" | "startWork" | "waitForParts" | "qualityCheck" | "handOver" | "backToRepair";
 
@@ -66,14 +89,18 @@ const MOVES: Record<MoveId, Move> = {
 export interface CardState {
   status: JobStatus;
   findings: number;
+  /** Held for management (plan 02, C3): the database refuses every move but cancelling. */
+  held?: boolean;
 }
 
 /** The moves the formen can make on a card now, most likely first. */
 export function formenMoves(card: CardState): Move[] {
+  if (card.held) return [];
   switch (card.status) {
     case "QEBUL":
       return card.findings > 0 ? [MOVES.sendToWarehouse] : [];
     case "TESDIQLENDI":
+      return [MOVES.startWork, MOVES.waitForParts];
     case "HISSE_GOZLEYIR":
       return [MOVES.startWork];
     case "TEMIRDE":
@@ -87,14 +114,14 @@ export function formenMoves(card: CardState): Move[] {
   }
 }
 
-/** The move a card dropped on another column means, or null when that column refuses it. */
-export function dropMove(card: CardState, onto: Step): Move | null {
-  if (onto === STEP_OF[card.status]) return null;
-  return formenMoves(card).find((m) => STEP_OF[m.to] === onto) ?? null;
+/** The move a card dropped on another lane means, or null when that lane refuses it. */
+export function dropMove(card: CardState, onto: Lane): Move | null {
+  if (onto === LANE_OF[card.status]) return null;
+  return formenMoves(card).find((m) => LANE_OF[m.to] === onto) ?? null;
 }
 
 /** Who a card waits on when the next step is not the formen's. */
-export type WaitOn = "warehouse" | "client" | "parts" | "payment" | "closed";
+export type WaitOn = "warehouse" | "client" | "parts" | "payment" | "closed" | "management";
 
 export type Primary =
   { kind: "addFinding" } | { kind: "move"; move: Move } | { kind: "wait"; on: WaitOn; then?: Move };
@@ -102,6 +129,7 @@ export type Primary =
 /** The one main action of a card (K4, K8): what the formen does next, or whom it waits on. */
 export function primaryAction(card: CardState): Primary {
   if (card.status === "QEBUL" && card.findings === 0) return { kind: "addFinding" };
+  if (card.held) return { kind: "wait", on: "management" };
   if (card.status === "HISSE_GOZLEYIR") return { kind: "wait", on: "parts", then: MOVES.startWork };
   const [first] = formenMoves(card);
   if (first) return { kind: "move", move: first };
@@ -181,6 +209,14 @@ export const FILTERS = [
   "late",
 ] as const;
 export type Filter = (typeof FILTERS)[number];
+
+/** Flags that say no more than the card's status tag already does (K6). */
+export const STATUS_FLAGS: readonly Flag[] = [
+  "atWarehouse",
+  "clientApproval",
+  "waitingParts",
+  "awaitingPayment",
+];
 
 export function matches(flags: Flag[], filter: Filter): boolean {
   return filter === "all" || flags.includes(filter);

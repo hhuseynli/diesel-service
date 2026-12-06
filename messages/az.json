@@ -669,7 +669,8 @@
       "waitingParts": "Hissə gözlənilir",
       "atWarehouse": "Anbarda",
       "noUsta": "Usta yoxdur",
-      "late": "Gecikən"
+      "late": "Gecikən",
+      "leftToday": "Bu gün təhvil"
     },
     "flags": {
       "noFinding": "Tapıntı gözlənilir",
@@ -696,14 +697,16 @@
       "client": "Müştərinin təsdiqi gözlənilir",
       "parts": "Hissələr gözlənilir",
       "payment": "Ödəniş gözlənilir",
-      "closed": "İş bağlanıb"
+      "closed": "İş bağlanıb",
+      "management": "Rəhbərliyin qərarı gözlənilir"
     },
     "waitSub": {
       "warehouse": "Anbardar Qüsur aktını hazırlayır.",
       "client": "Qüsur aktı müştəriyə göndərilib; təsdiqi rəhbərlik qeyd edir.",
       "parts": "Hissələr gələndə təmirə başlayın.",
       "payment": "Maşın təhvil verilib; ödənişi kassa qeyd edir.",
-      "closed": "Bu iş üzrə heç nə tələb olunmur."
+      "closed": "Bu iş üzrə heç nə tələb olunmur.",
+      "management": "Maşın müqavilədə deyil; davam etmək və ya ləğv etməyi rəhbərlik həll edir."
     },
     "column": {
       "closedToday": "Bu gün bağlanıb",
@@ -790,7 +793,9 @@
       "conditionsMissing": "Şərtlər yerinə yetirilməyib (məsələn, bütün hissələr anbarda həll olunmayıb).",
       "generic": "Yenidən cəhd edin.",
       "offline": "Bağlantı yoxdur.",
-      "signedOut": "Yenidən daxil olun."
+      "signedOut": "Yenidən daxil olun.",
+      "changed": "Maşının vəziyyəti başqa yerdə dəyişib; lövhə yeniləndi.",
+      "bayTaken": "Bu boks artıq tutulub."
     },
     "bays": {
       "free": "Boş",
@@ -843,6 +848,12 @@
       "approval": "Təsdiqi rəhbərlik qeyd edir",
       "payment": "İş ödənişlə bağlanır",
       "order": "Bu keçid mümkün deyil"
+    },
+    "lanes": {
+      "intake": "Qəbul",
+      "waiting": "Gözləyir",
+      "work": "Təmirdə",
+      "ready": "Hazır"
     }
   }
 }
