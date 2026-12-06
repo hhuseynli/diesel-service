@@ -163,8 +163,22 @@ describe("timer and flags (K5, K6)", () => {
     ]);
   });
 
+  it("say 'Boksda deyil' only for a car on site, and only once bays exist (plan 04d, D3)", () => {
+    expect(cardFlags({ ...base, onBay: false })).toEqual(["noBay"]);
+    expect(cardFlags({ ...base, onBay: true })).toEqual([]);
+    // No bays set up: no such flag, so the filter has nothing to count.
+    expect(cardFlags({ ...base, onBay: null })).toEqual([]);
+    expect(cardFlags({ ...base })).toEqual([]);
+    // A car that left stands on no bay, and is not waiting for one.
+    expect(cardFlags({ ...base, status: "HAZIR", onBay: false, carReleased: true })).toEqual([]);
+    expect(cardFlags({ ...base, status: "TEHVIL_VERILDI", onBay: false })).toEqual([
+      "awaitingPayment",
+    ]);
+  });
+
   it("filter the board", () => {
     expect(matches(["late", "noUsta"], "noUsta")).toBe(true);
+    expect(matches(["noBay"], "noBay")).toBe(true);
     expect(matches(["late"], "clientApproval")).toBe(false);
     expect(matches([], "all")).toBe(true);
   });

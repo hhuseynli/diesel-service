@@ -43,6 +43,7 @@ export default async function BoardPage({
         openJob={openJob}
         sticker={sticker}
         odometerFlag={q.od === "1"}
+        bayTaken={q.bt && isUuid(q.bt) ? q.bt : null}
         fixturePanels={
           fixture ? Object.fromEntries(data.cards.map((c) => [c.id, worstPanel(c)])) : null
         }

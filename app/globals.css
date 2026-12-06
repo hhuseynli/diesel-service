@@ -3530,6 +3530,8 @@ button.pcard:active:not(:disabled) {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 240px;
+  /* One row, the height of the screen: the list of cars outside scrolls inside it. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   min-height: 0;
   overflow: auto;
@@ -3540,6 +3542,18 @@ button.pcard:active:not(:disabled) {
   gap: 12px;
   align-content: start;
   align-self: start;
+}
+
+/* A bay's place on the floor: the drop target; the car or the free bay is its button. */
+.pbay-cell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.pbay-cell > .pbay {
+  flex: 1;
 }
 
 .pbay {
@@ -3555,7 +3569,14 @@ button.pcard:active:not(:disabled) {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 120ms var(--ease-out);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 120ms var(--ease-out),
+    border-color 120ms ease,
+    opacity 150ms ease;
 }
 
 .pbay[data-selected] {
@@ -3569,7 +3590,25 @@ button.pcard:active:not(:disabled) {
   border: 2px dashed var(--line-strong);
   background: var(--surface);
   color: var(--ink-2);
-  cursor: default;
+}
+
+/* A long press: pressed from 120 ms, then the lift leaves a dashed slot behind (W3). */
+.pbay[data-pressing],
+.pbay-chip[data-pressing] {
+  border-color: var(--tint-ink, var(--ink-2));
+  transform: scale(0.98);
+}
+
+.pbay[data-lifted],
+.pbay-chip[data-lifted] {
+  border: 2px dashed var(--line-strong);
+  background: var(--surface);
+  opacity: 0.45;
+}
+
+.pbay[data-dimmed],
+.pbay-chip[data-dimmed] {
+  opacity: 0.36;
 }
 
 .pbay-head {
@@ -3583,6 +3622,15 @@ button.pcard:active:not(:disabled) {
   font-size: 20px;
   font-weight: 700;
   line-height: 24px;
+}
+
+.pbay-name {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pbay-kind {
@@ -3637,7 +3685,104 @@ button.pcard:active:not(:disabled) {
   padding-top: 6px;
 }
 
+/* While a car is carried (finger or keyboard), each target says what a drop does there:
+   by outline style and words, never colour alone. */
+.pbay-cell[data-drop]::after,
+.pbays-waiting[data-drop]::before {
+  content: attr(data-note);
+  pointer-events: none;
+}
+
+.pbay-cell[data-drop]::after {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.pbay-cell[data-drop="ok"][data-drop-kind="place"] {
+  outline: 2px dashed var(--ok);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="ok"][data-drop-kind="swap"] {
+  outline: 2px dashed var(--warn);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="over"] {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="over"][data-drop-kind="swap"] {
+  outline-color: var(--warn);
+}
+
+.pbay-cell[data-drop="no"]::after {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* The question on the bay itself: swap, or put the open car here. */
+.pbay-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--warn);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+}
+
+.pbay-ask .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pbay-ask .btn {
+  flex: 1 1 auto;
+}
+
+.pbay-ask.hint {
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* The cars outside: their own scrolling column, the full height, and the drop zone for
+   taking a car off its bay (pinned at its top while a car is carried). */
+.pbays-waiting {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.pbays-waiting:focus {
+  outline: none;
+}
+
 .pbays-waiting h2 {
+  flex: none;
   margin-bottom: 8px;
   font-size: 17px;
   font-weight: 600;
@@ -3645,12 +3790,54 @@ button.pcard:active:not(:disabled) {
 
 .pbays-waiting ul {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pbays-waiting[data-drop]::before {
+  flex: none;
+  order: -1;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pbays-waiting[data-drop="no"]::before {
+  display: none;
+}
+
+.pbays-waiting[data-drop="ok"]::before {
+  border-color: var(--blue);
+}
+
+.pbays-waiting[data-drop="over"]::before {
+  border: 3px solid var(--blue);
+  background: var(--blue-soft);
+}
+
+.pbays-reason {
+  flex: none;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .pbay-chip {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -3664,10 +3851,150 @@ button.pcard:active:not(:disabled) {
   font: inherit;
   font-size: 16px;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 120ms var(--ease-out),
+    opacity 150ms ease;
 }
 
 .pbay-chip[data-selected] {
   border-color: var(--blue);
+}
+
+.pd-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pd-quick .chip.sm {
+  height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+.pd-bay-chip {
+  gap: 8px;
+}
+
+.pd-bay-chip[data-taken] {
+  border-style: dashed;
+}
+
+/* The bay at intake (plan 04d, D3): the floor plan, small. */
+.ibays-legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.ibays-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.ibays {
+  display: grid;
+  gap: 8px;
+}
+
+.ibay {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: 1px solid var(--field);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ibay input {
+  position: absolute;
+  opacity: 0;
+}
+
+.ibay:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.ibay-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.ibay-name {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ibay-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ibay:not(.taken) .ibay-state .icon,
+.ibay .ibay-chosen {
+  display: none;
+}
+
+.ibay:has(input:checked) {
+  border: 2px solid var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+
+.ibay:has(input:checked) .ibay-state .icon,
+.ibay:has(input:checked) .ibay-chosen {
+  display: inline;
+}
+
+.ibay:has(input:checked) .ibay-free {
+  display: none;
+}
+
+.ibay.taken {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: var(--gray);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+.ibay-none {
+  justify-content: center;
+  width: 100%;
+  border-radius: 10px;
 }
 
 /* Lists (Ustalar, Müştərilər, Avtomobillər, Tarixçə) */
@@ -3823,6 +4150,11 @@ button.pcard:active:not(:disabled) {
 
   .pbays {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .pbays-waiting {
+    max-height: 60dvh;
   }
 }
 
@@ -3881,8 +4213,14 @@ button.pcard:active:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pbay[data-pressing],
+  .pbay-chip[data-pressing] {
+    transform: none;
+  }
+
   .pcard,
   .pbay,
+  .pbay-chip,
   .pdetail,
   .ptoast,
   .pd-menu-list {

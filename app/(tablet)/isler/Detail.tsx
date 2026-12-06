@@ -8,6 +8,7 @@ import { durationParts, formatDayTime } from "@/lib/format";
 import type { Bay, JobPanel, PanelCard } from "@/lib/intake/panel";
 import { formenMoves, primaryAction, STEP_OF, STEPS, type Move, type Step } from "@/lib/jobs/board";
 import { soleLeadServices } from "@/lib/jobs/ustas";
+import { ReasonForm } from "./ReasonForm";
 
 // The car beside the board (plan 04c, K8): who and what, the steps it went through, and one
 // main action for its step. Switching cars swaps the content; the panel itself stays put.
@@ -20,6 +21,8 @@ type Service = JobPanel["services"][number];
 export type Ask =
   | { kind: "move"; move: Move }
   | { kind: "releaseBay" }
+  /** The bay picked holds another car: swap the two? (plan 04d, D2) */
+  | { kind: "swap"; bay: Bay; other: string }
   | { kind: "lead" }
   /** The lead changes to `to`: do the services he was alone on follow? */
   | { kind: "follow"; to: string; services: Service[] }
@@ -54,6 +57,9 @@ export function Detail({
   onServiceUstas,
   onBay,
   onClearBay,
+  onSwap,
+  plateOf,
+  bayNote,
 }: {
   card: PanelCard;
   detail: JobPanel | null;
@@ -74,6 +80,11 @@ export function Detail({
   onServiceUstas: (service: Service, mechanicIds: string[], reason: string) => void;
   onBay: (bayId: string, shown: string | null) => void;
   onClearBay: (reason: string) => void;
+  /** This car and the one on `bay` change places, as the panel showed them (D2). */
+  onSwap: (bay: Bay) => void;
+  plateOf: (jobId: string) => string;
+  /** The bay chosen at intake was taken meanwhile: say so, with the picker open (D3). */
+  bayNote: string | null;
 }) {
   const t = useTranslations("panel");
   const tp = useTranslations("job.progress");
@@ -82,15 +93,18 @@ export function Detail({
   const td = useTranslations("ui.durationShort");
   // Keyed by car, so another car opens with its pickers closed (the panel itself stays).
   // "bay", or the id of the service whose ustas are open.
-  const [pickState, setPickState] = useState<{ id: string; kind: string } | null>(null);
+  const [pickState, setPickState] = useState<{ id: string; kind: string } | null>(() =>
+    bayNote ? { id: card.id, kind: "bay" } : null,
+  );
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const picking = pickState?.id === card.id ? pickState.kind : null;
   const setPicking = (kind: string | null) => setPickState(kind ? { id: card.id, kind } : null);
-  // A service's ustas open under its row: brought into view, never under the footer.
+  // A service's ustas, or the bays, open under their row: brought into view, never under
+  // the footer.
   useEffect(() => {
-    if (picking && picking !== "bay") {
-      document.getElementById(`pd-ustas-${picking}`)?.scrollIntoView({ block: "nearest" });
-    }
+    if (!picking) return;
+    const id = picking === "bay" ? "pd-bays" : `pd-ustas-${picking}`;
+    document.getElementById(id)?.scrollIntoView({ block: "nearest" });
   }, [picking]);
   const copied = copiedId === card.id;
 
@@ -103,7 +117,9 @@ export function Detail({
   const d = durationParts(minutes);
   const reached = reachedSteps(detail);
   const last = detail?.events.at(-1);
-  const freeBays = bays.filter((b) => !b.jobId || b.jobId === card.id);
+  const tb = (k: string, v?: Record<string, string>) => t(`bays.${k}`, v);
+  // Where the board has the car now (the map and the panel agree after each refresh).
+  const standsOn = bays.find((b) => b.jobId === card.id) ?? null;
   const open = OPEN_STATUSES.has(card.status);
   // The panel's own copy is updated at once after a change; the card follows on refresh.
   const lead = detail?.mechanic ?? null;
@@ -273,6 +289,7 @@ export function Detail({
                     type="button"
                     className="btn sm link-btn"
                     aria-expanded={picking === "bay"}
+                    data-testid="bay-change"
                     onClick={() => setPicking(picking === "bay" ? null : "bay")}
                     disabled={offline || !detail}
                   >
@@ -280,23 +297,50 @@ export function Detail({
                   </button>
                 )}
             </Row>
+            {bayNote && !detail?.bay && (
+              <p className="pd-note warn" role="alert" data-testid="bay-taken-note">
+                <Icon name="warn" size={20} />
+                <span>{bayNote}</span>
+              </p>
+            )}
             {picking === "bay" && (
-              <div className="pd-pick" role="group" aria-label={t("detail.bay")}>
-                {freeBays.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className="chip sm"
-                    aria-pressed={detail?.bay?.id === b.id}
-                    onClick={() => {
-                      setPicking(null);
-                      onBay(b.id, detail?.bay?.id ?? null);
-                    }}
-                  >
-                    {b.code}
-                  </button>
-                ))}
-                {detail?.bay && (
+              <div
+                id="pd-bays"
+                className="pd-pick pd-bays"
+                role="group"
+                aria-label={t("detail.bay")}
+              >
+                {bays.map((b) => {
+                  const mine = b.jobId === card.id || detail?.bay?.id === b.id;
+                  const kind = tb(b.kind === "LIFT" ? "lift" : "bay");
+                  // Another car's bay: offered too, as a swap that is asked first (D2).
+                  const other = !mine && b.jobId ? b.jobId : null;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className="chip sm pd-bay-chip"
+                      data-taken={other ? "" : undefined}
+                      aria-pressed={mine}
+                      aria-label={
+                        other
+                          ? t("detail.baySwapLabel", { code: b.code, plate: plateOf(other) })
+                          : `${t("detail.bayLine", { code: b.code, name: b.name })}, ${kind}`
+                      }
+                      onClick={() => {
+                        setPicking(null);
+                        if (mine) return;
+                        if (other) onAsk({ kind: "swap", bay: b, other });
+                        else onBay(b.id, detail?.bay?.id ?? null);
+                      }}
+                    >
+                      <strong>{b.code}</strong>
+                      <span className="muted">{other ? plateOf(other) : b.name}</span>
+                      {other && <Icon name="history" size={16} />}
+                    </button>
+                  );
+                })}
+                {(detail?.bay || standsOn) && (
                   <button
                     type="button"
                     className="chip sm"
@@ -489,15 +533,38 @@ export function Detail({
               onServiceUstas(ask.service, rest, reason);
             }}
           />
-        ) : ask ? (
+        ) : ask?.kind === "swap" ? (
+          <SwapQuestion
+            code={ask.bay.code}
+            plate={plate}
+            other={plateOf(ask.other)}
+            from={standsOn?.code ?? detail?.bay?.code ?? null}
+            onConfirm={() => {
+              onAsk(null);
+              onSwap(ask.bay);
+            }}
+            onBack={() => onAsk(null)}
+          />
+        ) : ask?.kind === "releaseBay" ? (
           <ReasonForm
-            key={ask.kind === "move" ? ask.move.id : ask.kind}
-            title={t(`reason.title.${ask.kind === "move" ? ask.move.id : "releaseBay"}`)}
+            key="releaseBay"
+            title={t("reason.title.releaseBay")}
+            hint={t("reason.hintBay")}
+            quick={bayReasons(t)}
             onCancel={() => onAsk(null)}
             onConfirm={(reason) => {
               onAsk(null);
-              if (ask.kind === "move") onMove(ask.move, reason);
-              else onClearBay(reason);
+              onClearBay(reason);
+            }}
+          />
+        ) : ask ? (
+          <ReasonForm
+            key={ask.move.id}
+            title={t(`reason.title.${ask.move.id}`)}
+            onCancel={() => onAsk(null)}
+            onConfirm={(reason) => {
+              onAsk(null);
+              onMove(ask.move, reason);
             }}
           />
         ) : (
@@ -729,55 +796,59 @@ function FollowQuestion({
   );
 }
 
-function ReasonForm({
-  title,
-  hint,
-  onCancel,
+/**
+ * A drop or a pick on a bay with another car on it (plan 04d, D2): the two change places
+ * only after "Yerlərini dəyiş"; "Geri" writes nothing.
+ */
+export function SwapQuestion({
+  code,
+  plate,
+  other,
+  from,
+  className = "pd-reason",
   onConfirm,
+  onBack,
 }: {
-  title: string;
-  hint?: string;
-  onCancel: () => void;
-  onConfirm: (reason: string) => void;
+  code: string;
+  plate: string;
+  other: string;
+  /** The bay the moving car leaves, or null when it stood on none. */
+  from: string | null;
+  className?: string;
+  onConfirm: () => void;
+  onBack: () => void;
 }) {
-  const t = useTranslations("panel.reason");
-  const [reason, setReason] = useState("");
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus(), []);
+  const t = useTranslations("panel.swap");
+  const tb = useTranslations("panel.bays");
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => yes.current?.focus(), []);
   return (
-    <form
-      className="pd-reason"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (reason.trim()) onConfirm(reason.trim());
-      }}
+    <div
+      className={className}
+      role="group"
+      aria-label={t("title", { code, plate: other })}
+      data-testid="swap-question"
+      onKeyDown={(e) => e.key === "Escape" && onBack()}
     >
-      <label htmlFor="pd-reason-text" className="pd-reason-title">
-        {title}
-      </label>
-      <textarea
-        id="pd-reason-text"
-        ref={ref}
-        className="textarea"
-        rows={2}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-        aria-describedby="pd-reason-hint"
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
-      />
-      <span id="pd-reason-hint" className="muted small">
-        {hint ?? t("hint")}
+      <span className="pd-reason-title">{t("title", { code, plate: other })}</span>
+      <span className="muted small">
+        {t("hint", { plate, to: code, other, from: from ?? tb("outside") })}
       </span>
       <div className="btn-row">
-        <button type="button" className="btn neutral sm" onClick={onCancel}>
+        <button type="button" className="btn neutral sm" onClick={onBack}>
           {t("back")}
         </button>
-        <button type="submit" className="btn primary sm" disabled={!reason.trim()}>
+        <button ref={yes} type="button" className="btn primary sm" onClick={onConfirm}>
           {t("confirm")}
         </button>
       </div>
-    </form>
+    </div>
   );
+}
+
+/** The usual reasons for taking a car off its bay, offered as chips (an open question). */
+export function bayReasons(t: (key: string) => string): string[] {
+  return ["outside", "testDrive", "wash", "client"].map((k) => t(`reason.bayQuick.${k}`));
 }
 
 function Row({ icon, label, children }: { icon: IconName; label: string; children: ReactNode }) {

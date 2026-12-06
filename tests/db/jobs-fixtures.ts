@@ -10,6 +10,7 @@ import {
   qualityCheck,
   qualityChecklist,
   receiveVehicle,
+  type ReceiveInput,
 } from "@/lib/intake";
 import { moveJob, type JobStatus, type OpenJobInput } from "@/lib/jobs";
 import { createVehicle } from "@/lib/vehicles";
@@ -47,24 +48,33 @@ export async function newJob(
 ) {
   // A job arrives the way the tablet makes it: six photos, odometer, confirmation (plan 04).
   return withActor(db, { userId }, async (tx) => {
-    const photos = Object.fromEntries(
-      await Promise.all(INTAKE_SLOTS.map(async (slot) => [slot, await fakeAttachment(tx)])),
-    ) as Record<(typeof INTAKE_SLOTS)[number], string>;
-    const received = await receiveVehicle(tx, {
-      formenId: userId,
-      ownerChanged: false,
-      ...input,
-      photos,
-      odometer: { valueKm: (odometerKm += 1000) },
-      confirmation: {
-        signerName: "Test Sürücü",
-        signerPhone: "+994551112233",
-        signatureAttachmentId: await fakeAttachment(tx),
-      },
-      vinCheck: "LAST6_CONFIRMED",
-    });
+    const received = await receiveVehicle(tx, await intakeInput(tx, userId, input));
     return { id: received.jobId, number: received.number, contractCheck: received.contractCheck };
   });
+}
+
+/** What "Saxla" sends at the end of intake, with fresh photos taken by `userId` in `tx`. */
+export async function intakeInput(
+  tx: Tx,
+  userId: string,
+  input: Partial<OpenJobInput> & { vehicleId: string; contragentId: string },
+): Promise<ReceiveInput> {
+  const photos = Object.fromEntries(
+    await Promise.all(INTAKE_SLOTS.map(async (slot) => [slot, await fakeAttachment(tx)])),
+  ) as Record<(typeof INTAKE_SLOTS)[number], string>;
+  return {
+    formenId: userId,
+    ownerChanged: false,
+    ...input,
+    photos,
+    odometer: { valueKm: (odometerKm += 1000) },
+    confirmation: {
+      signerName: "Test Sürücü",
+      signerPhone: "+994551112233",
+      signatureAttachmentId: await fakeAttachment(tx),
+    },
+    vinCheck: "LAST6_CONFIRMED",
+  };
 }
 
 /** The forward path to each status, from QEBUL. */

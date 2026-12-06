@@ -44,6 +44,9 @@
     "carLeftWorkshop": "Maşın emalatxanadan çıxdı",
     "bayAssigned": "Maşın boksa qoyuldu",
     "bayMoved": "Maşın başqa boksa keçirildi",
+    "baySwapped": "İki maşın boksların yerini dəyişdi",
+    "bayInUse": "Boks istifadəyə qaytarıldı",
+    "bayOutOfUse": "Boks istifadədən çıxarıldı",
     "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi"
   },
   "auth": {
@@ -300,7 +303,19 @@
     "saveOpen": "Saxla və iş sifarişi aç",
     "kindVoen": "{kind} · VÖEN <m>{voen}</m>",
     "mechanicLater": "Sonra",
-    "vinTryFixed": "Bu VIN ilə axtar"
+    "vinTryFixed": "Bu VIN ilə axtar",
+    "bay": "Boks",
+    "bayCounts": "{free} boş · {taken} dolu",
+    "bayTaken": "Dolu",
+    "bayTakenLabel": "{code}: dolu, {plate}, {step}",
+    "bayFree": "Boş",
+    "bayFreeLabel": "{code} · {name} · {kind}, boş",
+    "bayChosen": "Seçildi",
+    "bayNone": "Boksda yer yoxdur",
+    "bayNoneSub": "çöldə gözləyir",
+    "bayAllTaken": "Bütün bokslar doludur.",
+    "bayHint": "İstəyə bağlıdır: boş boksu və ya «Boksda yer yoxdur» seçin. Boksu sonra lövhədə də təyin etmək olar.",
+    "bayNameKind": "{name} · {kind}"
   },
   "job": {
     "title": "İş sifarişi {number}",
@@ -715,7 +730,8 @@
       "atWarehouse": "Anbarda",
       "noUsta": "Usta yoxdur",
       "late": "Gecikən",
-      "leftToday": "Bu gün təhvil"
+      "leftToday": "Bu gün təhvil",
+      "noBay": "Boksda deyil"
     },
     "flags": {
       "noFinding": "Tapıntı gözlənilir",
@@ -726,7 +742,8 @@
       "held": "Rəhbərlik",
       "awaitingPayment": "Ödəniş gözlənilir",
       "late": "Gecikir",
-      "checked": "Yoxlanılıb"
+      "checked": "Yoxlanılıb",
+      "noBay": "Boksda deyil"
     },
     "moves": {
       "sendToWarehouse": "Anbara göndər",
@@ -813,7 +830,10 @@
       "ustasToggle": "Ustalar",
       "serviceUstas": "«{service}» işinin ustaları",
       "noServiceUsta": "Usta yoxdur",
-      "lastUsta": "İşdə ən azı bir usta qalır"
+      "lastUsta": "İşdə ən azı bir usta qalır",
+      "baySwapLabel": "{code}: burada {plate} var. Yerlərini dəyiş",
+      "bayTakenAtIntake": "{code} artıq tutulub, maşın boksa qoyulmadı. Başqa boks seçin.",
+      "bayGoneAtIntake": "Seçilən boks artıq istifadədə deyil, maşın boksa qoyulmadı. Başqa boks seçin."
     },
     "reason": {
       "title": {
@@ -826,7 +846,22 @@
       "hint": "Qısa yazın: kim və ya nə gözlənilir.",
       "confirm": "Təsdiq et",
       "back": "Geri",
-      "hintUsta": "Məsələn: başqa maşına keçdi, bu işdə iştirak etmədi."
+      "hintUsta": "Məsələn: başqa maşına keçdi, bu işdə iştirak etmədi.",
+      "hintBay": "Tez seçimdən birini seçin və ya öz sözlərinizlə yazın.",
+      "quick": "Tez seçim",
+      "titleBay": "{plate} niyə boksdan çıxarılır?",
+      "bayQuick": {
+        "outside": "Çöldə gözləyir",
+        "testDrive": "Test sürüşünə çıxdı",
+        "wash": "Yuyulmaya getdi",
+        "client": "Müştəri gözləyir"
+      }
+    },
+    "swap": {
+      "title": "{code}: burada {plate} var.",
+      "hint": "{plate} → {to}, {other} → {from}",
+      "confirm": "Yerlərini dəyiş",
+      "back": "Geri"
     },
     "states": {
       "emptyBoard": "Emalatxanada maşın yoxdur",
@@ -860,7 +895,24 @@
       "waiting": "Boksda olmayan maşınlar",
       "lift": "Lift",
       "bay": "Boks",
-      "label": "{name}: {state}"
+      "label": "{name}: {state}",
+      "outside": "boksdan kənar",
+      "placeHere": "Buraya qoy",
+      "swapHere": "Yerlərini dəyiş?",
+      "inPlace": "Yerində",
+      "takeOff": "Boksdan çıxar",
+      "stayed": "{plate} yerində qaldı",
+      "lifted": "{plate} götürüldü. Oxlarla boks seçin, Enter — qoy, Esc — ləğv et.",
+      "overFree": "{code}, boş",
+      "overTaken": "{code}, burada {plate}: yerlərini dəyiş",
+      "cancelled": "Ləğv edildi, heç nə dəyişmədi.",
+      "placed": "{plate}: yeni yer {code}",
+      "swapped": "{a} və {b} yerlərini dəyişdi",
+      "released": "{plate} boksdan çıxarıldı",
+      "pickFirst": "Maşını basıb saxlayaraq bura sürükləyin və ya əvvəlcə maşını seçin.",
+      "placeSelected": "{plate} buraya qoy",
+      "keys": "Maşını götürmək üçün Boşluq, boks seçmək üçün oxlar, qoymaq üçün Enter, ləğv etmək üçün Esc. Barmaqla basıb saxlayaraq da sürükləmək olar.",
+      "noneWaiting": "Bütün maşınlar boksdadır."
     },
     "ustas": {
       "title": "Ustalar",

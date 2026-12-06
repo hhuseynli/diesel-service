@@ -33,7 +33,7 @@ import {
   OdometerReasonRequiredError,
   OwnerQuestionRequiredError,
   qualityCheck,
-  receiveVehicle,
+  type ReceiveInput,
   recordRemovedPart,
   reprintSticker,
   saveFinding,
@@ -44,6 +44,7 @@ import {
 import { cancelJob, ContractDecisionRequiredError, OpenJobExistsError } from "@/lib/jobs";
 import { PermissionError, requirePermission } from "@/lib/permissions";
 import { createVehicle, isValidVin, normalizeVin, recordPlate } from "@/lib/vehicles";
+import { receiveOntoBay } from "@/lib/workshop";
 
 // Server actions for the formen's tablet (spec 01; plan 04). Each runs as the signed-in
 // user (withSessionActor); a known refusal returns to the page as a translation key (?e=).
@@ -242,10 +243,13 @@ export async function saveIntake(form: FormData) {
   const photoIds = (params.get("p") ?? "").split(".");
   const signature = dataUrlBytes(text(form, "signature"));
   if (!signature) redirect(withError(back, "signatureMissing"));
+  // The bay from the last step (plan 04d, D3): one tapped, or none ("Boksda yer yoxdur", or
+  // the step skipped).
+  const bayId = text(form, "bayId");
   const result = await act(back, async (tx, user) => {
     await requirePermission(tx, "CREATE_JOB");
     const sig = await storeAttachment(tx, signature);
-    return receiveVehicle(tx, {
+    const input: ReceiveInput = {
       vehicleId: params.get("v")!,
       contragentId: params.get("c")!,
       formenId: user.userId,
@@ -269,11 +273,15 @@ export async function saveIntake(form: FormData) {
         signatureAttachmentId: sig.id,
       },
       vinCheck: params.get("nw") === "1" ? "NEW_VEHICLE" : "LAST6_CONFIRMED",
-    });
+    };
+    // The job opens and the car goes on the bay in one transaction; a bay taken meanwhile
+    // leaves the job open without one, and the board says so.
+    return receiveOntoBay(tx, input, isUuid(bayId) ? bayId : null);
   });
   const flags = `${result.belowPrevious || result.aboveDailyLimit ? "&od=1" : ""}`;
   const sticker = result.newStickerToken ? `&st=${result.newStickerToken}` : "";
-  redirect(`/isler?yeni=${result.jobId}${flags}${sticker}`);
+  const bay = result.bay === "taken" ? `&bt=${bayId}` : "";
+  redirect(`/isler?yeni=${result.jobId}${flags}${sticker}${bay}`);
 }
 
 // --- Job card (spec 01, 3.6-3.7) -------------------------------------------------------

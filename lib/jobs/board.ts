@@ -175,13 +175,20 @@ export type Flag =
   | "held"
   | "awaitingPayment"
   | "late"
-  | "checked";
+  | "checked"
+  | "noBay";
 
 export interface FlagState extends CardState {
   hasUsta: boolean;
   held: boolean;
   checked: boolean;
   tone: Tone;
+  /**
+   * Whether the car stands on a bay; left out (or null) when no bays are set up, so the
+   * "Boksda deyil" filter does not exist then (plan 04d, D3).
+   */
+  onBay?: boolean | null;
+  carReleased?: boolean;
 }
 
 /** A card's flags from its data (K6), most urgent first. */
@@ -196,6 +203,7 @@ export function cardFlags(c: FlagState): Flag[] {
   if (c.status === "TEHVIL_VERILDI") flags.push("awaitingPayment");
   if (!c.hasUsta && STEP_OF[c.status] < 4) flags.push("noUsta");
   if (c.checked && c.status === "HAZIR") flags.push("checked");
+  if (c.onBay === false && inWorkshop(c.status, c.carReleased ?? false)) flags.push("noBay");
   return flags;
 }
 
@@ -207,6 +215,8 @@ export const FILTERS = [
   "atWarehouse",
   "noUsta",
   "late",
+  // Cars on site with no bay; shown only when bays are set up (plan 04d, D3).
+  "noBay",
 ] as const;
 export type Filter = (typeof FILTERS)[number];
 

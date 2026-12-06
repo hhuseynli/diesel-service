@@ -179,6 +179,8 @@ describe("every row, against plan 03 (F29 for rows beyond section 10)", () => {
       SET_PAY: ["MANAGEMENT"],
       REGISTER_TABLET: ["MANAGEMENT"],
       PLACE_CAR: ["FORMEN", "MANAGEMENT"],
+      // Plan 04d, W3: management sets up bays (the database already required it, 0037).
+      SET_UP_BAYS: ["MANAGEMENT"],
     });
   });
 

@@ -30,6 +30,7 @@ import {
   type Move,
 } from "@/lib/jobs/board";
 import type { JobStatus } from "@/lib/jobs/types";
+import { bayOf, moveOnMap, swapChanges, type BayChange } from "@/lib/workshop/map";
 import {
   clearBay,
   loadBoard,
@@ -38,6 +39,8 @@ import {
   setBay,
   setLead,
   setServiceUstas,
+  swapBay,
+  type Result,
   type Why,
 } from "./actions";
 import { BayMap } from "./BayMap";
@@ -77,6 +80,7 @@ export function Board({
   openJob,
   sticker,
   odometerFlag,
+  bayTaken,
   fixturePanels,
 }: {
   initial: BoardData;
@@ -88,6 +92,8 @@ export function Board({
   sticker: string | null;
   /** Intake flagged the odometer reading (plan 04, B6). */
   odometerFlag: boolean;
+  /** The bay chosen at intake, taken by another car meanwhile (plan 04d, D3). */
+  bayTaken: string | null;
   /** Development fixtures (K13): panels come with the data, nothing refreshes or saves. */
   fixturePanels: Record<string, JobPanel> | null;
 }) {
@@ -120,6 +126,8 @@ export function Board({
   const queued = useRef<BoardData | null>(null);
   // Moves sent and not yet answered: a refresh read before them must not undo them.
   const pending = useRef(new Map<string, JobStatus>());
+  // Bay moves sent and not yet answered, by car: the bay it goes to, or null (W3).
+  const pendingBays = useRef(new Map<string, string | null>());
   // Cards this tablet moved recently, so their own change does not flash as someone else's.
   const mine = useRef(new Map<string, number>());
   const moveSeq = useRef(0);
@@ -132,6 +140,7 @@ export function Board({
   // --- Derived ------------------------------------------------------------------------
 
   const elapsed = Math.max(0, Math.floor((now - loadedAt) / 60_000));
+  const hasBays = data.bays.length > 0;
   const views = useMemo(() => {
     const plates = new Map<string, number>();
     for (const c of data.cards) if (c.plate) plates.set(c.plate, (plates.get(c.plate) ?? 0) + 1);
@@ -146,6 +155,9 @@ export function Board({
         held: card.held,
         checked: card.checked,
         tone,
+        // "Boksda deyil" exists only once bays are set up (plan 04d, D3).
+        onBay: data.bays.length > 0 ? card.bay !== null : null,
+        carReleased: card.carReleased,
       });
       const dup = card.plate !== null && (plates.get(card.plate) ?? 0) > 1;
       out.set(card.id, { card, flags, tone, minutes, vinTail: dup ? card.vin.slice(-6) : null });
@@ -177,6 +189,7 @@ export function Board({
   const counts = Object.fromEntries(
     FILTERS.map((f) => [f, onSite.filter((v) => matches(v.flags, f)).length]),
   ) as Record<Filter, number>;
+  const filters = FILTERS.filter((f) => f !== "noBay" || hasBays);
   const selected = selectedId ? (views.get(selectedId) ?? null) : null;
   const detail = selected ? ((fixturePanels ?? panels)[selected.card.id] ?? null) : null;
   const noMatches = needle !== "" && lanes.every((c) => c.cards.length === 0);
@@ -206,10 +219,16 @@ export function Board({
     setData((prev) => {
       const before = new Map(prev.cards.map((c) => [c.id, signature(c)]));
       // A move still on its way keeps the card where the formen put it.
-      const cards = next.cards.map((c) => {
+      const moved = next.cards.map((c) => {
         const to = pending.current.get(c.id);
         return to ? (prev.cards.find((p) => p.id === c.id) ?? { ...c, status: to }) : c;
       });
+      // A bay move on its way keeps the car where the formen put it, too.
+      const { bays, cards } = moveOnMap(
+        next.bays,
+        moved,
+        [...pendingBays.current].map(([jobId, to]) => ({ jobId, to })),
+      );
       const changed = cards
         .filter((c) => {
           const was = before.get(c.id);
@@ -217,7 +236,7 @@ export function Board({
         })
         .map((c) => c.id);
       if (changed.length > 0) setFlash(new Set(changed));
-      return { ...next, cards };
+      return { ...next, cards, bays };
     });
     setLoadedAt(Date.now());
     setNow(Date.now());
@@ -518,9 +537,90 @@ export function Board({
     );
   };
 
+  /**
+   * Cars change bays from the map or the panel (plan 04d, W3): moved at once, sent, and put
+   * back with the reason and a retry when the database refuses (K10). A refresh read
+   * before the answer keeps them where they were put.
+   */
+  const moveBays = async (
+    changes: BayChange[],
+    send: () => Promise<Result>,
+    done: string,
+  ): Promise<void> => {
+    const first = views.get(changes[0]!.jobId)?.card;
+    const plate = first?.plate ?? t("card.noPlate");
+    if (offline) {
+      toast(t("states.failed", { plate, why: why("offline") }));
+      return;
+    }
+    const back = changes.map((c) => ({ jobId: c.jobId, to: bayOf(data.bays, c.jobId) }));
+    moveSeq.current += 1;
+    for (const c of changes) {
+      pendingBays.current.set(c.jobId, c.to);
+      mine.current.set(c.jobId, Date.now());
+    }
+    setData((d) => ({ ...d, ...moveOnMap(d.bays, d.cards, changes) }));
+    setAnnouncement(done);
+    if (frozen) {
+      for (const c of changes) pendingBays.current.delete(c.jobId);
+      return;
+    }
+    let result: Result;
+    try {
+      result = await send();
+    } catch {
+      setUnreachable(true);
+      result = { ok: false, why: "generic" };
+    }
+    for (const c of changes) pendingBays.current.delete(c.jobId);
+    moveSeq.current += 1;
+    if (result.ok) {
+      void refresh();
+      return;
+    }
+    setData((d) => ({ ...d, ...moveOnMap(d.bays, d.cards, back) }));
+    const text = t("states.failed", { plate, why: why(result.why) });
+    setAnnouncement(text);
+    toast(text, { retry: () => void moveBaysRef.current?.(changes, send, done) });
+    if (["changed", "assignChanged", "bayTaken"].includes(result.why)) void refresh();
+  };
+  const moveBaysRef = useRef<typeof moveBays | null>(null);
+  useEffect(() => {
+    moveBaysRef.current = moveBays;
+  });
+
+  const plateOf = (id: string) => views.get(id)?.card.plate ?? t("card.noPlate");
+  const codeOf = (bayId: string | null) => data.bays.find((b) => b.id === bayId)?.code ?? "";
+
+  const placeCar = (jobId: string, bayId: string) => {
+    const shown = bayOf(data.bays, jobId);
+    void moveBays(
+      [{ jobId, to: bayId }],
+      () => setBay(jobId, bayId, shown),
+      t("bays.placed", { plate: plateOf(jobId), code: codeOf(bayId) }),
+    );
+  };
+
+  const swapCars = (jobId: string, other: string) => {
+    const expected = { a: bayOf(data.bays, jobId), b: bayOf(data.bays, other) };
+    if (!expected.b) return;
+    void moveBays(
+      swapChanges(data.bays, jobId, other),
+      () => swapBay(jobId, other, expected.a, expected.b!),
+      t("bays.swapped", { a: plateOf(jobId), b: plateOf(other) }),
+    );
+  };
+
+  const releaseCar = (jobId: string, reason: string) =>
+    void moveBays(
+      [{ jobId, to: null }],
+      () => clearBay(jobId, reason),
+      t("bays.released", { plate: plateOf(jobId) }),
+    );
+
   // --- Drag ---------------------------------------------------------------------------
 
-  const drag = useCardDrag(boardRef, {
+  const drag = useCardDrag<Lane>(boardRef, {
     disabled: offline,
     target: (id, lane) => {
       const card = views.get(id)?.card;
@@ -650,7 +750,7 @@ export function Board({
       )}
 
       <div className="pstrip" role="group" aria-label={t("filters.label")}>
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <button
             key={f}
             type="button"
@@ -676,7 +776,21 @@ export function Board({
 
       <div className="pwork">
         {view === "bays" ? (
-          <BayMap bays={data.bays} views={views} selectedId={selectedId} onOpen={openCard} />
+          <BayMap
+            bays={data.bays}
+            views={views}
+            selectedId={selectedId}
+            offline={offline}
+            dimmed={(id) => {
+              const v = views.get(id);
+              return !v || !matches(v.flags, filter) || !found(v.card);
+            }}
+            onOpen={openCard}
+            onPlace={placeCar}
+            onSwap={swapCars}
+            onRelease={releaseCar}
+            onAnnounce={setAnnouncement}
+          />
         ) : empty ? (
           <div className="pempty">
             <Icon name="car" size={40} />
@@ -694,6 +808,7 @@ export function Board({
                 key={lane}
                 className="pcol"
                 data-lane={lane}
+                data-drop-target={lane}
                 data-tint={lane}
                 aria-labelledby={`pcol-${lane}`}
               >
@@ -804,6 +919,15 @@ export function Board({
               selected.card,
               (p) => ({ ...p, bay: null }),
             )
+          }
+          onSwap={(bay) => bay.jobId && swapCars(selected.card.id, bay.jobId)}
+          plateOf={plateOf}
+          bayNote={
+            selected.card.id === newJob && bayTaken
+              ? codeOf(bayTaken)
+                ? t("detail.bayTakenAtIntake", { code: codeOf(bayTaken) })
+                : t("detail.bayGoneAtIntake")
+              : null
           }
         />
       )}

@@ -1,53 +1,72 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
-import type { Lane } from "@/lib/jobs/board";
+import { hitTest, LONG_PRESS, pressPhase, slopStep, type LongPress } from "@/lib/drag";
 
 // Dragging a card to another column (plan 04c, K4; Emil Kowalski's gesture rules): the card
 // tracks the finger 1:1 through direct transform writes, never React state per move; the
 // pointer is captured once the drag starts; a second finger is ignored. On a touch screen a
 // vertical swipe scrolls the column (touch-action: pan-y) and a sideways one drags, because
 // the next column is sideways. The columns are marked through data attributes for CSS.
+//
+// The bay map (plan 04d, W3) scrolls both ways, so there a drag starts with a long press
+// instead: 300 ms still, a pressed tint from 120 ms, then the lift; moving more than 8 px
+// first is a scroll. Drop targets are the elements marked `data-drop-target="<id>"` under the
+// root, measured once at the lift and hit in 2D (the board keeps its x-only test). The state
+// of each target is written to `data-drop` (ok, no, over) and `data-note`, as before.
 
 export interface DropTarget {
   ok: boolean;
-  /** Why a column refuses this card, shown on the column while dragging. */
+  /** What a drop here does, or why the target refuses this card; shown while dragging. */
   note?: string;
+  /** For CSS: the kind of drop (the bay map's place, swap, release, same). */
+  kind?: string;
 }
 
-interface Options {
-  /** Whether `cardId` may be dropped on `step`, and if not, why. */
-  target: (cardId: string, step: Lane) => DropTarget;
-  onDrop: (cardId: string, step: Lane, from: DOMRect) => void;
+interface Options<T extends string> {
+  /** Whether `cardId` may be dropped on `to`, and if not, why. */
+  target: (cardId: string, to: T) => DropTarget;
+  onDrop: (cardId: string, to: T, from: DOMRect) => void;
   disabled?: boolean;
+  /** "slop" (the board, as before) or a long press (the bay map). */
+  activation?: "slop" | "press";
+  /** The board's lanes run the full height (x only); the bay map needs x and y. */
+  axis?: "x" | "xy";
+  /** The card lifted (for the live region). */
+  onLift?: (cardId: string) => void;
 }
 
-interface Drag {
+interface Drag<T> {
   id: string;
   pointerId: number;
   card: HTMLElement;
   startX: number;
   startY: number;
+  startAt: number;
   touch: boolean;
   started: boolean;
   ghost?: HTMLElement;
   dx: number;
   dy: number;
-  columns: { step: Lane; el: HTMLElement; rect: DOMRect; ok: boolean }[];
-  over: Lane | null;
+  targets: { id: T; el: HTMLElement; rect: DOMRect; ok: boolean }[];
+  over: T | null;
   frame: number;
+  timers: number[];
 }
 
-const SLOP_TOUCH = 12;
-const SLOP_MOUSE = 6;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function useCardDrag(board: React.RefObject<HTMLElement | null>, options: Options) {
-  const drag = useRef<Drag | null>(null);
+export function useCardDrag<T extends string>(
+  root: React.RefObject<HTMLElement | null>,
+  options: Options<T>,
+) {
+  const drag = useRef<Drag<T> | null>(null);
   const opts = useRef(options);
   const suppressClick = useRef(0);
   useEffect(() => {
     opts.current = options;
   });
+  const press = (): LongPress | null => (opts.current.activation === "press" ? LONG_PRESS : null);
 
   const finish = useCallback(
     (drop: boolean) => {
@@ -55,47 +74,51 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       drag.current = null;
       if (!d) return;
       cancelAnimationFrame(d.frame);
+      for (const t of d.timers) clearTimeout(t);
+      d.card.removeAttribute("data-pressing");
       if (!d.started) return;
       suppressClick.current = Date.now();
-      const root = board.current;
-      root?.removeAttribute("data-dragging");
-      for (const c of d.columns) {
+      root.current?.removeAttribute("data-dragging");
+      for (const c of d.targets) {
         c.el.removeAttribute("data-drop");
         c.el.removeAttribute("data-note");
+        c.el.removeAttribute("data-drop-kind");
       }
       d.card.removeAttribute("data-lifted");
       const ghost = d.ghost;
-      const target = drop && d.over !== null ? d.columns.find((c) => c.step === d.over) : null;
+      const target = drop && d.over !== null ? d.targets.find((c) => c.id === d.over) : null;
       if (ghost && target?.ok) {
         const rect = ghost.getBoundingClientRect();
         ghost.remove();
-        opts.current.onDrop(d.id, target.step, rect);
+        opts.current.onDrop(d.id, target.id, rect);
         return;
       }
       if (!ghost) return;
-      // Not dropped on a column that takes it: back to where it came from, quickly.
-      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (reduce) {
+      // Not dropped on a target that takes it: back to where it came from, quickly.
+      if (reduced()) {
         ghost.remove();
         return;
       }
+      const scale = opts.current.activation === "press" ? 1.04 : 1.03;
       const back = ghost.animate(
         [
-          { transform: `translate(${d.dx}px, ${d.dy}px) scale(1.03)` },
+          { transform: `translate(${d.dx}px, ${d.dy}px) scale(${scale})` },
           { transform: "translate(0, 0) scale(1)" },
         ],
         { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
       );
       back.onfinish = () => ghost.remove();
     },
-    [board],
+    [root],
   );
 
   const start = useCallback(
-    (d: Drag) => {
+    (d: Drag<T>) => {
       d.started = true;
-      const root = board.current;
-      if (!root) return;
+      for (const t of d.timers) clearTimeout(t);
+      d.card.removeAttribute("data-pressing");
+      const el = root.current;
+      if (!el) return;
       try {
         d.card.setPointerCapture(d.pointerId);
       } catch {
@@ -107,6 +130,7 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       for (const a of ["id", "data-card-id", "data-testid", "data-selected", "data-flash"]) {
         ghost.removeAttribute(a);
       }
+      ghost.removeAttribute("data-drop-target");
       ghost.setAttribute("aria-hidden", "true");
       ghost.tabIndex = -1;
       ghost.classList.add("pcard-ghost");
@@ -116,19 +140,30 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
         width: `${rect.width}px`,
         height: `${rect.height}px`,
       });
+      const isPress = opts.current.activation === "press";
+      // Reduced motion: no lift; the ghost still follows the finger (direct manipulation).
+      if (isPress) {
+        const scale = reduced() ? 1 : 1.04;
+        ghost.style.transform = `translate(${d.dx}px, ${d.dy}px) scale(${scale})`;
+      }
       document.body.appendChild(ghost);
       d.ghost = ghost;
       d.card.setAttribute("data-lifted", "");
-      root.setAttribute("data-dragging", "");
-      d.columns = Array.from(root.querySelectorAll<HTMLElement>("[data-lane]")).map((el) => {
-        const step = el.dataset.lane as Lane;
-        const t = opts.current.target(d.id, step);
-        el.setAttribute("data-drop", t.ok ? "ok" : "no");
-        if (!t.ok && t.note) el.setAttribute("data-note", t.note);
-        return { step, el, rect: el.getBoundingClientRect(), ok: t.ok };
+      el.setAttribute("data-dragging", "");
+      d.targets = Array.from(el.querySelectorAll<HTMLElement>("[data-drop-target]")).map((t) => {
+        const id = t.dataset.dropTarget as T;
+        const verdict = opts.current.target(d.id, id);
+        t.setAttribute("data-drop", verdict.ok ? "ok" : "no");
+        if (verdict.note) t.setAttribute("data-note", verdict.note);
+        if (verdict.kind) t.setAttribute("data-drop-kind", verdict.kind);
+        return { id, el: t, rect: t.getBoundingClientRect(), ok: verdict.ok };
       });
+      if (isPress) {
+        navigator.vibrate?.(10);
+        opts.current.onLift?.(d.id);
+      }
     },
-    [board],
+    [root],
   );
 
   useEffect(() => {
@@ -138,29 +173,41 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
       if (!d.started) {
-        const slop = d.touch ? SLOP_TOUCH : SLOP_MOUSE;
-        if (d.touch && Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
+        const p = press();
+        if (p) {
+          // A long press: moving first was a scroll or a slip; the timer lifts the card.
+          if (pressPhase(Date.now() - d.startAt, dx, dy, p) === "cancel") finish(false);
+          d.dx = dx;
+          d.dy = dy;
+          return;
+        }
+        const step = slopStep(dx, dy, d.touch);
+        if (step === "cancel") {
           // A vertical swipe scrolls the column; this was never a drag.
           finish(false);
           return;
         }
-        if (Math.hypot(dx, dy) < slop) return;
-        if (d.touch && Math.abs(dx) < Math.abs(dy)) return;
+        if (step === "wait") return;
         start(d);
       }
       e.preventDefault();
       d.dx = dx;
       d.dy = dy;
+      const scale = press() ? (reduced() ? 1 : 1.04) : 1.03;
       cancelAnimationFrame(d.frame);
       d.frame = requestAnimationFrame(() => {
-        if (d.ghost) d.ghost.style.transform = `translate(${d.dx}px, ${d.dy}px) scale(1.03)`;
-        const over = d.columns.find((c) => e.clientX >= c.rect.left && e.clientX <= c.rect.right);
-        const step = over ? over.step : null;
-        if (step !== d.over) {
-          for (const c of d.columns) {
-            c.el.setAttribute("data-drop", c.step === step && c.ok ? "over" : c.ok ? "ok" : "no");
+        if (d.ghost) d.ghost.style.transform = `translate(${d.dx}px, ${d.dy}px) scale(${scale})`;
+        const over = hitTest(
+          d.targets.map((c) => ({ id: c.id, rect: c.rect })),
+          e.clientX,
+          e.clientY,
+          opts.current.axis ?? "x",
+        );
+        if (over !== d.over) {
+          for (const c of d.targets) {
+            c.el.setAttribute("data-drop", c.id === over && c.ok ? "over" : c.ok ? "ok" : "no");
           }
-          d.over = step;
+          d.over = over;
         }
       });
     };
@@ -173,37 +220,68 @@ export function useCardDrag(board: React.RefObject<HTMLElement | null>, options:
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && drag.current?.started) finish(false);
     };
+    // After a long press lifts the card, the browser must not take the move as a scroll
+    // (touch-action cannot change mid-gesture), nor show its callout menu.
+    const touchMove = (e: TouchEvent) => {
+      if (drag.current?.started && press()) e.preventDefault();
+    };
+    const menu = (e: Event) => {
+      if (drag.current && press()) e.preventDefault();
+    };
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key);
+    window.addEventListener("touchmove", touchMove, { passive: false });
+    window.addEventListener("contextmenu", menu);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("touchmove", touchMove);
+      window.removeEventListener("contextmenu", menu);
     };
   }, [finish, start]);
 
-  const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>, id: string) => {
-    // Multi-touch protection: one card, one finger.
-    if (drag.current || opts.current.disabled) return;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag.current = {
-      id,
-      pointerId: e.pointerId,
-      card: e.currentTarget,
-      startX: e.clientX,
-      startY: e.clientY,
-      touch: e.pointerType === "touch",
-      started: false,
-      dx: 0,
-      dy: 0,
-      columns: [],
-      over: null,
-      frame: 0,
-    };
-  }, []);
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>, id: string) => {
+      // Multi-touch protection: one card, one finger.
+      if (drag.current || opts.current.disabled) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      const d: Drag<T> = {
+        id,
+        pointerId: e.pointerId,
+        card: e.currentTarget,
+        startX: e.clientX,
+        startY: e.clientY,
+        startAt: Date.now(),
+        touch: e.pointerType === "touch",
+        started: false,
+        dx: 0,
+        dy: 0,
+        targets: [],
+        over: null,
+        frame: 0,
+        timers: [],
+      };
+      drag.current = d;
+      const p = press();
+      if (p) {
+        // From 0 to 120 ms nothing is drawn, so a quick tap does not flicker; then the
+        // pressed tint; at 300 ms the lift.
+        d.timers.push(
+          window.setTimeout(() => {
+            if (drag.current === d && !d.started) d.card.setAttribute("data-pressing", "");
+          }, p.tintAfter),
+          window.setTimeout(() => {
+            if (drag.current === d && !d.started) start(d);
+          }, p.ms),
+        );
+      }
+    },
+    [start],
+  );
 
   /** True right after a drag ended, so its release does not also open the card. */
   const justDragged = useCallback(() => Date.now() - suppressClick.current < 300, []);

@@ -24,6 +24,7 @@ const FLAG_ICON: Record<Flag, IconName> = {
   noUsta: "user",
   awaitingPayment: "cash",
   checked: "ok",
+  noBay: "map",
 };
 
 // The timer's colour is never alone: its icon changes with it (K5).
@@ -87,7 +88,10 @@ export const Card = memo(function Card({
       : null;
   const plate = card.plate ?? t("card.noPlate");
   const tag = LANE_STATUS[lane] === card.status ? null : card.status;
-  const shown = flags.filter((f) => f !== "late" && f !== "noUsta" && !STATUS_FLAGS.includes(f));
+  // "Boksda deyil" is a filter, not a flag on every waiting car (plan 04d, D3).
+  const shown = flags.filter(
+    (f) => f !== "late" && f !== "noUsta" && f !== "noBay" && !STATUS_FLAGS.includes(f),
+  );
   const state = tag ? ts(tag) : laneLabel;
   return (
     <button

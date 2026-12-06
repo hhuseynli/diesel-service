@@ -19,7 +19,7 @@ import {
 import { boardData, jobPanel, type BoardData, type JobPanel } from "@/lib/intake/panel";
 import type { MoveId } from "@/lib/jobs/board";
 import { PermissionError } from "@/lib/permissions";
-import { assignBay, BayTakenError, releaseBay } from "@/lib/workshop";
+import { assignBay, BayTakenError, releaseBay, swapBays } from "@/lib/workshop";
 
 // Server actions for the formen panel (plan 04c). Unlike the recording screens' actions
 // they return a result instead of redirecting: the board moves a card at once and rolls
@@ -117,6 +117,23 @@ export async function setBay(
 ): Promise<Result> {
   if (!isUuid(jobId) || !isUuid(bayId) || !shown(expected)) return { ok: false, why: "generic" };
   return run((tx) => assignBay(tx, jobId, bayId, expected));
+}
+
+/**
+ * Two cars change places (plan 04d, D2): `jobId` goes to `otherJobId`'s bay and that car to
+ * `jobId`'s (or off the bays). `expected` and `expectedOther` are the bays the screen
+ * showed for each; if either moved since, the swap is refused as "assignChanged".
+ */
+export async function swapBay(
+  jobId: string,
+  otherJobId: string,
+  expected: string | null,
+  expectedOther: string,
+): Promise<Result> {
+  if (!isUuid(jobId) || !isUuid(otherJobId) || !shown(expected) || !isUuid(expectedOther)) {
+    return { ok: false, why: "generic" };
+  }
+  return run((tx) => swapBays(tx, jobId, otherJobId, { a: expected, b: expectedOther }));
 }
 
 export async function clearBay(jobId: string, reason: string): Promise<Result> {

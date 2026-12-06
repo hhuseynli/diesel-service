@@ -105,14 +105,64 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 - **The old job card** keeps its lead change ("Aparıcı ustanı dəyiş", checked as in W1) without the follow question. The panel is the place for it (D7).
 - **"Kilidlə"** replaces "Dəyiş" on the lock: the tablet bar, the sidebar and the tablet's home page (D8).
 
+## W3 as built (decisions Claude made inside D2, D3)
+
+- **No migration.** 0038's guards already allow a swap: ending a row changes only its end columns, and the new rows are inserted by the formen or management, not ended, on active bays, for cars in the workshop.
+- **`swapBays(tx, jobA, jobB, { a, b })`** in `lib/workshop`: `a` is A's bay as the screen showed it (or null), `b` is B's.
+  - It locks both open rows in bay-id order, refuses with "changed elsewhere" (`assignChanged`) if either car moved, then ends both rows with `audit.baySwapped` and inserts the new ones, in one transaction.
+  - Two tablets swapping the same pair the other way round: one wins and the other is refused; neither deadlocks (tested).
+  - **A car with no bay dropped on an occupied bay is a swap too:** it takes the bay, and the other car goes to the list outside, its row ended with `audit.baySwapped`. It is asked first, with the hint "A → B2, B → boksdan kənar". Refusing would have cost about 8 taps and a made-up reason for the other car (D's design).
+- **Intake (D3):**
+  - `receiveOntoBay(tx, input, bayId)` in `lib/workshop` opens the job (`receiveVehicle`) and places the car under a savepoint in the same transaction. It lives in `lib/workshop`, because `lib/workshop` already imports `lib/intake` and the other way round would be an import cycle.
+  - A bay taken by another tablet a moment before (or taken out of use) leaves the job open without a bay. The board opens with `&bt=<bay>`; the panel says "E3 artıq tutulub, maşın boksa qoyulmadı. Başqa boks seçin." with the bay picker already open.
+  - **"Saxla" is never disabled for the bay:** D3 says the step may be skipped, so B's "choose a bay or 'yer yoxdur' first" rule is not used. Skipping it and "Boksda yer yoxdur" both write nothing (B's open question 1 stays open). "Boksda yer yoxdur" is chosen already when every bay is full.
+  - Step 4 is now split as B drew it: the driver's half on the left (complaint, name, phone, signature) and the formen's on the right (the lead usta, the bay, "Saxla"). The complaint box is 3 lines high, so everything fits at 1280×800 with six bays. The step's name stays "Şikayət və imza" (F52).
+- **"Boksda deyil"** is a filter, not a flag drawn on every card. It counts cars on site (not handed over, released or closed) with no bay, and it exists only when bays exist.
+- **The drag hook** (`useCardDrag`) takes `activation: "press"` and `axis: "xy"` for the map. The board keeps `slop` and its x-only hit test.
+  - Targets are marked `data-drop-target="<id>"`, because `data-drop` already carries each target's state (`ok`, `no`, `over`). The board's CSS and its e2e read that state, so it is unchanged.
+  - The pure parts are in `lib/drag`: the hit test, the board's slop rule, the long-press phases (120 ms tint, 300 ms lift, 8 px cancel) and the arrow-key walk over spanning cells.
+  - On the map the long press applies to a mouse too (management on a PC holds the button). This gives one rule, and it can be tested.
+- **The map:**
+  - A free bay places the car. The car's own bay shows "Yerində" and does nothing. Another car's bay shows the swap question on the tile. The list of cars outside is the drop zone for taking a car off, pinned at the top of the list while a car is carried.
+  - The reason for taking a car off is asked inline in that list, so the panel need not be open. Quick reasons fill the text, which stays editable and required: "Çöldə gözləyir", "Test sürüşünə çıxdı", "Yuyulmaya getdi", "Müştəri gözləyir". They are placeholders for the client's list (open question). The panel's "Boksdan çıxar" offers the same chips.
+  - Moves are optimistic, and a refresh read before the answer keeps the car where it was put (`pendingBays`, like `pending` for moves). They roll back with a toast and "Yenidən cəhd et".
+  - A free bay is a button. With a car on site open in the panel, it offers "Buraya qoy · Geri" on the tile. With none, it says how to bring a car there.
+  - The filters and the search dim the cars on the map that do not match.
+  - The list of cars outside scrolls inside its column, so it is no longer cut off at 800 px.
+  - The bay buttons' labels name the usta and the time.
+- **The keyboard:**
+  - Space on a car (on a bay or in the list) picks it up.
+  - The arrows choose between bays by row and column, and the list counts as a column to the right of the grid.
+  - Enter puts the car down, with the same question on an occupied bay. Esc cancels.
+  - Each step is announced in the board's polite live region.
+  - Without a car picked up, the arrows move between the bays.
+- **The panel's bay picker** lists every bay: free ones as "L1 Lift 1", and another car's as "L2 10-AB-123" (dashed). Picking one of those asks "Yerlərini dəyiş · Geri" in the footer.
+- **Reduced motion:** on the map there is no scale on press or lift, and no fly-back. The board keeps its behaviour from 04c.
+- **Offline:** the long press does not arm, Space does not pick up, and every confirm says "Bağlantı yoxdur".
+- **Setting bays up:** `addBay` and `setBayInUse` in `lib/workshop`, under a new permission `SET_UP_BAYS` (MANAGEMENT; the database has required management since 0037). There is still no screen. The e2e spec adds its bays this way, and takes them out of use at the end.
+- **Left for later:**
+  - Who may drag is not checked on the screen: any role that opens the board can try, and the server refuses with "Bu addım sizin rolunuz üçün deyil" (D's point 10).
+  - The strip at 1280 px now scrolls "Bu gün təhvil" partly out of view; this goes to W4's strip fixes.
+  - Edge auto-scroll for a map with more bays than fit (D's point 11).
+
+### Taps (D's counts, before → after)
+
+| Action | Before | After |
+| --- | --- | --- |
+| Put a new car on a bay | 1 swipe and 2 taps after intake (card is open) | 1 tap in intake step 4 |
+| Put a waiting car on a bay | 3 (card, "Boksa qoy", chip) | 1 long-press drag; or 3 (car, free bay, "Buraya qoy") |
+| Move a car to a free bay | 3 (card, "Dəyiş", chip) | 1 long-press drag |
+| Swap two cars | about 8 and a typed reason (take one off, place the other, place the first) | 2 (drag, "Yerlərini dəyiş"); 4 in the panel |
+| Take a car off its bay | 5 and a typed reason | 3 (drag to the list, a reason chip, "Təsdiq et"); 5 in the panel, no typing |
+
 ## Proof
 
 | # | Command or test | Proves |
 | --- | --- | --- |
 | P1 | `pnpm lint && pnpm typecheck`, `pnpm db:check` | clean |
 | P2 | `pnpm test` | lane thresholds; who a car waits on |
-| P3 | `pnpm test:db` (W2: `tests/db/lead.db.test.ts`) | records default to the lead; a service's ustas checked against the set shown, a reason on removal, the split cleared; a lead change with the services that follow, refused when stale, undone exactly; `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
-| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`; W2: `e2e/tablet-lead.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
+| P3 | `pnpm test:db` (W2: `tests/db/lead.db.test.ts`; W3: `tests/db/bays.db.test.ts`) | records default to the lead; a service's ustas checked against the set shown, a reason on removal, the split cleared; a lead change with the services that follow, refused when stale, undone exactly; `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
+| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`; W2: `e2e/tablet-lead.spec.ts`; W3: `e2e/tablet-bays.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
 | P5 | Tap counts after, for journeys 2, 3, 6 and 8; screenshots at 1280×800 | fewer taps than the synthesis's "today" column |
 
 ## Spec updates needed (Aykhan; Claude doesn't edit spec/)
@@ -126,5 +176,7 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 ## Open questions for the client
 - The lane thresholds.
 - Whether a failed quality check needs a photo, or only notes.
-- The usual reasons for taking a car off a bay, to offer as chips.
+- The usual reasons for taking a car off a bay, to offer as chips (W3 offers four placeholders).
+- Whether "Boksda yer yoxdur" at intake is recorded, or only the absence of a bay (W3 records nothing).
+- Whether a car with no bay may take an occupied bay, sending the other car outside (W3 allows it, after asking).
 - Whether the shared tablets are iPads or Android, which decides whether a long press can vibrate.

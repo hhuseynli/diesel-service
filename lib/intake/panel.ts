@@ -159,6 +159,51 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
   };
 }
 
+export interface BayChoice extends Bay {
+  /** The car on the bay, if any: its plate and step, so the formen knows who may leave. */
+  plate: string | null;
+  status: JobStatus | null;
+}
+
+/** The bays in use with the car on each, for the last intake step (plan 04d, D3). */
+export async function bayChoices(db: Db | Tx): Promise<BayChoice[]> {
+  const { rows } = await db.execute<{
+    id: string;
+    code: string;
+    name: string;
+    kind: "LIFT" | "BAY";
+    col: number;
+    row: number;
+    col_span: number;
+    row_span: number;
+    job_id: string | null;
+    plate: string | null;
+    status: JobStatus | null;
+  }>(sql`
+    SELECT b.id, b.code, b.name, b.kind, b.col, b.row, b.col_span, b.row_span,
+           a.job_order_id AS job_id, coalesce(vp.plate_display, j.plate_snapshot) AS plate,
+           j.status
+      FROM workshop_bays b
+      LEFT JOIN bay_assignments a ON a.bay_id = b.id AND a.ended_at IS NULL
+      LEFT JOIN job_orders j ON j.id = a.job_order_id
+      LEFT JOIN vehicle_plates vp ON vp.vehicle_id = j.vehicle_id AND vp.status = 'ACTIVE'
+     WHERE b.is_active
+     ORDER BY b.row, b.col`);
+  return rows.map((b) => ({
+    id: b.id,
+    code: b.code,
+    name: b.name,
+    kind: b.kind,
+    col: b.col,
+    row: b.row,
+    colSpan: b.col_span,
+    rowSpan: b.row_span,
+    jobId: b.job_id,
+    plate: b.job_id ? (b.plate ?? null) : null,
+    status: b.status,
+  }));
+}
+
 export interface JobPanel {
   id: string;
   vehicleId: string;
