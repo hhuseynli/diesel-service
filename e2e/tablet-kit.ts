@@ -10,7 +10,7 @@ import { users } from "../db/schema";
 import { withActor } from "../lib/audit";
 import { registerTablet } from "../lib/auth";
 import az from "../messages/az.json" with { type: "json" };
-import { E2E_DB, FORMEN, MANAGER, withDatabase } from "./fixtures";
+import { E2E_DB, FORMEN, MANAGER, MECHANIC, withDatabase } from "./fixtures";
 
 const SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -58,14 +58,19 @@ export async function signedInTablet(browser: Browser): Promise<Page> {
   ]);
   const page = await context.newPage();
   await page.goto("/pin");
+  await pinIn(page);
+  await expect(page).toHaveURL(/\/isler$/);
+  return page;
+}
+
+/** On the PIN screen: the formen, his PIN, the tick. */
+export async function pinIn(page: Page) {
   await page.getByRole("link", { name: new RegExp(FORMEN.name) }).click();
   const keypad = page.getByTestId("keypad");
   for (const digit of FORMEN.pin) {
     await keypad.getByRole("button", { name: digit, exact: true }).click();
   }
   await keypad.getByRole("button", { name: az.auth.signInPin }).click();
-  await expect(page).toHaveURL(/\/isler$/);
-  return page;
 }
 
 export const vin = () =>
@@ -144,9 +149,13 @@ export function tablet(page: Page) {
       await button(az.ui.continue).click();
     },
 
-    /** 3.3 Şikayət və imza: the complaint, the driver's signature, "Saxla". */
-    async complaintsAndSave() {
+    /**
+     * 3.3 Şikayət və imza: the complaint, the usta (nothing is preselected; plan 04d, B1),
+     * the driver's signature, "Saxla". `usta` is a name, or az.intake.mechanicLater.
+     */
+    async complaintsAndSave(usta: string = MECHANIC.name) {
       await page.getByLabel(az.intake.complaint).fill("Əyləc pedalı yumşaqdır");
+      await main().getByText(usta, { exact: true }).click();
       await page.getByLabel(az.intake.signerName, { exact: true }).fill("Əli Məmmədov");
       await page.getByLabel(az.intake.signerPhone, { exact: true }).fill("+994551234567");
       await sign();
@@ -172,15 +181,18 @@ export function tablet(page: Page) {
       return new URL(page.url()).pathname.split("/").pop()!;
     },
 
-    /** 4.1: a finding with a photo; optionally its service and a part. */
+    /**
+     * 4.1: a finding with a photo; optionally its service and a part. "Saxla" returns to
+     * the board with the car's panel open, the finding in it (plan 04d, D7).
+     */
     async addFinding(text: string, extra: { service?: string; part?: string } = {}) {
       await page.getByLabel(az.job.what).fill(text);
       await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("finding"));
       if (extra.service) await page.getByLabel(az.job.service).fill(extra.service);
       if (extra.part) await page.getByLabel(az.job.part, { exact: true }).fill(extra.part);
       await button(az.ui.save).click();
-      await expect(page).toHaveURL(/\/is\/[0-9a-f-]{36}$/);
-      await expect(main().getByText(text)).toBeVisible();
+      await expect(page).toHaveURL(/\/isler\?id=[0-9a-f-]{36}/);
+      await expect(page.getByTestId("detail")).toContainText(text);
     },
   };
 }

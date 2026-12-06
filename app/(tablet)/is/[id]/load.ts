@@ -14,3 +14,14 @@ export async function loadJob(params: Promise<{ id: string }>) {
   if (!job) notFound();
   return { job, staff: await mechanics(db) };
 }
+
+/**
+ * The recording screens' way back (plan 04d, D7): the board with this job's card open,
+ * named by the car's plate (or "Nömrəsiz" and the VIN's last six), not the job number.
+ */
+export function panelBack(
+  job: { id: string; plate: string | null; vin: string },
+  noPlate: string,
+): { href: string; label: string } {
+  return { href: `/isler?id=${job.id}`, label: job.plate ?? `${noPlate} …${job.vin.slice(-6)}` };
+}

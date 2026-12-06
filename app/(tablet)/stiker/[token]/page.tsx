@@ -21,9 +21,13 @@ async function appOrigin(): Promise<string> {
   return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
 }
 
-/** Back to the job card or the intake step that opened the sticker, never elsewhere. */
+/**
+ * Back to the job's panel or card, or the intake step that opened the sticker, never
+ * elsewhere. From the board the panel opens again on the same car (plan 04d, D7; B7).
+ */
 function safeBack(back: string | undefined): string {
   if (back && /^\/is\/[0-9a-f-]{36}$/.test(back)) return back;
+  if (back && /^\/isler\?id=[0-9a-f-]{36}$/.test(back)) return back;
   if (back && /^\/qebul\?[\w=&%.+-]*$/.test(back)) return back;
   return "/isler";
 }
@@ -52,7 +56,7 @@ export default async function StickerPage({
   });
   return (
     <>
-      <TabletBar back={{ href: back, label: tu("back") }} title={t("title")} />
+      <TabletBar back={{ href: back, label: vehicle.plate ?? tu("back") }} title={t("title")} />
       <main className="main">
         <section className="sticker-stage">
           <div className="sticker" data-testid="sticker">

@@ -1,7 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { Db, Tx } from "@/lib/db/types";
-import type { Thresholds } from "@/lib/jobs/board";
+import { laneThresholds, ustaCanWork, type LaneThresholds } from "@/lib/jobs/board";
 import type { JobStatus } from "@/lib/jobs/types";
+import { getSetting } from "@/lib/settings";
+import type { PictureCredit } from "@/lib/vehicles/credit";
+import { pictureCreditFor } from "@/lib/vehicles/model-images";
 
 // Read models for the formen panel (plan 04c): the board, a card's detail panel, the bay
 // map and the sidebar's lists. Reads only.
@@ -25,6 +28,15 @@ export interface PanelCard {
   /** When the job reached its status; a newer value than last seen means it changed. */
   since: string;
   minutesInStatus: number;
+  /**
+   * The reason typed for the job's last status change, such as which part is missing for
+   * "Hissə gözlənilir" (plan 04d, D9); null when none was typed.
+   */
+  statusReason: string | null;
+  /** The last quality check failed, and none has passed since (plan 04d, D9). */
+  qcFailed: boolean;
+  /** What the failed check found, as the formen wrote it. */
+  qcNotes: string | null;
 }
 
 export interface Bay {
@@ -41,8 +53,27 @@ export interface Bay {
 
 export interface BoardData {
   cards: PanelCard[];
-  thresholds: Thresholds;
+  /** Each lane's amber and red, in hours (plan 04d, D4). */
+  thresholds: LaneThresholds;
   bays: Bay[];
+}
+
+/**
+ * A status event's reason as the formen typed it. Steps the system names itself are
+ * stored as a translation key (`audit.workStarted`); they say no more than the status.
+ */
+export function typedReason(reason: string | null): string | null {
+  const text = reason?.trim();
+  return text && !text.startsWith("audit.") ? text : null;
+}
+
+/** The board's thresholds: `job_board_lane_hours`, else the old pair for every lane. */
+export async function boardThresholds(db: Db | Tx): Promise<LaneThresholds> {
+  const fallback = {
+    amberHours: await setting(db, "job_board_amber_hours", 24),
+    redHours: await setting(db, "job_board_red_hours", 48),
+  };
+  return laneThresholds(await getSetting(db, "job_board_lane_hours"), fallback);
 }
 
 async function setting(db: Db | Tx, key: string, fallback: number): Promise<number> {
@@ -76,6 +107,9 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
     bay: string | null;
     since: string;
     minutes: number;
+    reason: string | null;
+    qc_failed: boolean;
+    qc_notes: string | null;
   }>(sql`
     WITH jobs AS (
       -- Only cars on site and jobs that moved today, so the read stays small as years of
@@ -95,7 +129,11 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
            coalesce(j.contract_decision = 'HOLD_FOR_MANAGEMENT', false) AS held,
            EXISTS (SELECT 1 FROM quality_checks q WHERE q.job_order_id = j.id AND q.passed) AS checked,
            j.car_released, b.code AS bay, j.since::text AS since,
-           floor(extract(epoch FROM now() - j.since) / 60)::int AS minutes
+           floor(extract(epoch FROM now() - j.since) / 60)::int AS minutes,
+           (SELECT e.reason FROM job_status_events e WHERE e.job_order_id = j.id
+             ORDER BY e.seq DESC LIMIT 1) AS reason,
+           coalesce(NOT lq.passed, false) AS qc_failed,
+           CASE WHEN NOT lq.passed THEN lq.notes END AS qc_notes
       FROM jobs j
       JOIN vehicles v ON v.id = j.vehicle_id
       JOIN contragents c ON c.id = j.contragent_id
@@ -103,6 +141,10 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
       LEFT JOIN users m ON m.id = j.mechanic_id
       LEFT JOIN bay_assignments ba ON ba.job_order_id = j.id AND ba.ended_at IS NULL
       LEFT JOIN workshop_bays b ON b.id = ba.bay_id
+      -- The latest quality check: a failure stays on the card until one passes (D9).
+      LEFT JOIN LATERAL (SELECT q.passed, q.notes FROM quality_checks q
+                          WHERE q.job_order_id = j.id
+                          ORDER BY q.created_at DESC, q.id DESC LIMIT 1) lq ON true
      WHERE (j.status <> 'BAGLANDI' AND NOT j.car_released) OR baku_date(j.since) = baku_date()
      ORDER BY minutes DESC, j.number`);
   const bays = await db.execute<{
@@ -140,11 +182,11 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
       bay: r.bay,
       since: r.since,
       minutesInStatus: r.minutes,
+      statusReason: typedReason(r.reason),
+      qcFailed: r.qc_failed,
+      qcNotes: r.qc_notes,
     })),
-    thresholds: {
-      amberHours: await setting(db, "job_board_amber_hours", 24),
-      redHours: await setting(db, "job_board_red_hours", 48),
-    },
+    thresholds: await boardThresholds(db),
     bays: bays.rows.map((b) => ({
       id: b.id,
       code: b.code,
@@ -157,6 +199,51 @@ export async function boardData(db: Db | Tx): Promise<BoardData> {
       jobId: b.job_id,
     })),
   };
+}
+
+export interface BayChoice extends Bay {
+  /** The car on the bay, if any: its plate and step, so the formen knows who may leave. */
+  plate: string | null;
+  status: JobStatus | null;
+}
+
+/** The bays in use with the car on each, for the last intake step (plan 04d, D3). */
+export async function bayChoices(db: Db | Tx): Promise<BayChoice[]> {
+  const { rows } = await db.execute<{
+    id: string;
+    code: string;
+    name: string;
+    kind: "LIFT" | "BAY";
+    col: number;
+    row: number;
+    col_span: number;
+    row_span: number;
+    job_id: string | null;
+    plate: string | null;
+    status: JobStatus | null;
+  }>(sql`
+    SELECT b.id, b.code, b.name, b.kind, b.col, b.row, b.col_span, b.row_span,
+           a.job_order_id AS job_id, coalesce(vp.plate_display, j.plate_snapshot) AS plate,
+           j.status
+      FROM workshop_bays b
+      LEFT JOIN bay_assignments a ON a.bay_id = b.id AND a.ended_at IS NULL
+      LEFT JOIN job_orders j ON j.id = a.job_order_id
+      LEFT JOIN vehicle_plates vp ON vp.vehicle_id = j.vehicle_id AND vp.status = 'ACTIVE'
+     WHERE b.is_active
+     ORDER BY b.row, b.col`);
+  return rows.map((b) => ({
+    id: b.id,
+    code: b.code,
+    name: b.name,
+    kind: b.kind,
+    col: b.col,
+    row: b.row,
+    colSpan: b.col_span,
+    rowSpan: b.row_span,
+    jobId: b.job_id,
+    plate: b.job_id ? (b.plate ?? null) : null,
+    status: b.status,
+  }));
 }
 
 export interface JobPanel {
@@ -173,13 +260,24 @@ export interface JobPanel {
   complaints: string | null;
   km: number | null;
   frontPhotoId: string | null;
+  /**
+   * Without an intake photo the panel shows the model's picture; when that is a Wikimedia
+   * Commons photo, its credit is shown under it (plan 04f, M3).
+   */
+  pictureCredit?: PictureCredit | null;
   bay: { id: string; code: string; name: string } | null;
   held: boolean;
   checked: boolean;
-  /** Each status the job reached, oldest first. */
+  /**
+   * The last quality check, when it failed and none has passed since (plan 04d, D9): what
+   * it found, when, and the usta it names.
+   */
+  failedCheck: { notes: string | null; at: string; usta: string | null } | null;
+  /** Each status the job reached, oldest first, with the reason typed for it (D9). */
   events: { to: JobStatus; at: string; by: string; reason: string | null }[];
   findings: { id: string; description: string; mechanic: string; photoIds: string[] }[];
-  services: { id: string; description: string; ustas: string[] }[];
+  /** Each service with its ustas now, in the order they joined (plan 04b, U1). */
+  services: { id: string; description: string; ustas: { id: string; name: string }[] }[];
   parts: {
     id: string;
     description: string;
@@ -240,6 +338,16 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
           FROM job_status_events e JOIN users u ON u.id = e.user_id
          WHERE e.job_order_id = ${jobId} ORDER BY e.seq`,
   );
+  const checks = await db.execute<{
+    passed: boolean;
+    notes: string | null;
+    at: string;
+    usta: string | null;
+  }>(sql`
+    SELECT q.passed, q.notes, q.created_at::text AS at, u.full_name AS usta
+      FROM quality_checks q LEFT JOIN users u ON u.id = q.mechanic_id
+     WHERE q.job_order_id = ${jobId} ORDER BY q.created_at DESC, q.id DESC LIMIT 1`);
+  const lastCheck = checks.rows[0];
   const findings = await db.execute<{
     id: string;
     description: string;
@@ -253,11 +361,12 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
                       WHERE a.finding_id = f.id AND att.mime_type LIKE 'image/%'), '{}') AS photo_ids
       FROM inspection_findings f JOIN users u ON u.id = f.mechanic_id
      WHERE f.job_order_id = ${jobId} ORDER BY f.created_at`);
-  const services = await db.execute<{ id: string; description: string; ustas: string[] }>(sql`
+  const services = await db.execute<JobPanel["services"][number]>(sql`
     SELECT s.id, s.description,
-           coalesce((SELECT array_agg(u.full_name ORDER BY m.created_at, u.full_name)
+           coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.full_name)
+                                     ORDER BY m.created_at, u.full_name)
                        FROM service_mechanics m JOIN users u ON u.id = m.mechanic_id
-                      WHERE m.planned_service_id = s.id AND m.ended_at IS NULL), '{}') AS ustas
+                      WHERE m.planned_service_id = s.id AND m.ended_at IS NULL), '[]') AS ustas
       FROM planned_services s WHERE s.job_order_id = ${jobId} ORDER BY s.created_at`);
   const parts = await db.execute<{
     id: string;
@@ -289,7 +398,11 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
         : null,
     held: j.held,
     checked: j.checked,
-    events: events.rows,
+    failedCheck:
+      lastCheck && !lastCheck.passed
+        ? { notes: lastCheck.notes, at: lastCheck.at, usta: lastCheck.usta }
+        : null,
+    events: events.rows.map((e) => ({ ...e, reason: typedReason(e.reason) })),
     findings: findings.rows.map((f) => ({
       id: f.id,
       description: f.description,
@@ -298,27 +411,46 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
     })),
     services: services.rows,
     parts: parts.rows,
+    pictureCredit: j.front ? null : await pictureCreditFor(db, j.make, j.model, j.year),
   };
 }
 
 export interface UstaLoad {
   id: string;
   name: string;
-  jobs: { id: string; number: string; status: JobStatus; plate: string | null; vehicle: string }[];
+  /** Cars he can work on now: their inspection or their approved repair (plan 04d, D9). */
+  jobs: UstaJob[];
+  /** His other cars on site, waiting on the warehouse, the client, parts or management. */
+  waiting: UstaJob[];
 }
 
-/** Who is working on what (K12): each active usta and the open jobs he is on. */
+interface UstaJob {
+  id: string;
+  number: string;
+  status: JobStatus;
+  plate: string | null;
+  vehicle: string;
+}
+
+/**
+ * Who is working on what (K12): each active usta and the cars on site he is on, as their
+ * lead or on one of their services. Only the cars he can work on now count as his load,
+ * so someone can be free (plan 04d, D9); the rest are listed apart. Free ustas first, then
+ * by name in Azerbaijani order.
+ */
 export async function ustaLoads(db: Db | Tx): Promise<UstaLoad[]> {
   const { rows } = await db.execute<{
     id: string;
     name: string;
-    jobs: UstaLoad["jobs"];
+    jobs: (UstaJob & { held: boolean })[];
   }>(sql`
     SELECT u.id, u.full_name AS name,
            coalesce((SELECT json_agg(json_build_object(
                        'id', j.id, 'number', j.number, 'status', j.status,
                        'plate', coalesce(vp.plate_display, j.plate_snapshot),
-                       'vehicle', concat_ws(' ', v.make, v.model)) ORDER BY j.created_at)
+                       'vehicle', concat_ws(' ', v.make, v.model),
+                       'held', coalesce(j.contract_decision = 'HOLD_FOR_MANAGEMENT', false))
+                       ORDER BY j.created_at)
                        FROM job_orders j
                        JOIN vehicles v ON v.id = j.vehicle_id
                        LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
@@ -330,9 +462,22 @@ export async function ustaLoads(db: Db | Tx): Promise<UstaLoad[]> {
                     '[]') AS jobs
       FROM users u
      WHERE u.is_active AND EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id
-                                     AND r.role = 'MECHANIC' AND r.revoked_at IS NULL)
-     ORDER BY u.full_name`);
-  return rows;
+                                     AND r.role = 'MECHANIC' AND r.revoked_at IS NULL)`);
+  const job = (j: UstaJob): UstaJob => ({
+    id: j.id,
+    number: j.number,
+    status: j.status,
+    plate: j.plate,
+    vehicle: j.vehicle,
+  });
+  return rows
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      jobs: u.jobs.filter((j) => ustaCanWork(j.status, j.held)).map(job),
+      waiting: u.jobs.filter((j) => !ustaCanWork(j.status, j.held)).map(job),
+    }))
+    .sort((a, b) => a.jobs.length - b.jobs.length || a.name.localeCompare(b.name, "az"));
 }
 
 /** `%q%` for ILIKE, with the user's own `%`, `_` and `\` taken literally. */
@@ -420,19 +565,32 @@ export type HistoryRow = {
   at: string;
 };
 
-/** Tarixçə (K12): jobs closed or cancelled, newest first; by job number, VIN or plate. */
-export async function jobHistoryList(db: Db | Tx, q = ""): Promise<HistoryRow[]> {
+/**
+ * Tarixçə (K12): jobs closed or cancelled, newest first; by job number, VIN or plate.
+ * `today`: only the cars that left today (handed over or closed, not cancelled), the same
+ * jobs the board's "Bu gün təhvil" counts (plan 04d, D9).
+ */
+export async function jobHistoryList(
+  db: Db | Tx,
+  q = "",
+  { today = false }: { today?: boolean } = {},
+): Promise<HistoryRow[]> {
   const { rows } = await db.execute<HistoryRow>(sql`
-    SELECT j.id, j.number, j.status, coalesce(vp.plate_display, j.plate_snapshot) AS plate,
-           concat_ws(' ', v.make, v.model) AS vehicle, c.name AS client,
-           (SELECT max(e.at)::text FROM job_status_events e WHERE e.job_order_id = j.id) AS at
-      FROM job_orders j
-      JOIN vehicles v ON v.id = j.vehicle_id
-      JOIN contragents c ON c.id = j.contragent_id
-      LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
-     WHERE (j.status IN ('BAGLANDI', 'LEGV') OR j.car_released)
-       AND (${q.trim()} = '' OR j.number ILIKE ${like(q)} OR j.vin_snapshot ILIKE ${like(q)}
-            OR replace(coalesce(vp.plate_display, j.plate_snapshot), '-', '') ILIKE ${like(q.replace(/[\s-]/g, ""))})
-     ORDER BY at DESC LIMIT 200`);
+    SELECT h.id, h.number, h.status, h.plate, h.vehicle, h.client, h.last_at::text AS at FROM (
+      SELECT j.id, j.number, j.status, coalesce(vp.plate_display, j.plate_snapshot) AS plate,
+             concat_ws(' ', v.make, v.model) AS vehicle, c.name AS client,
+             (SELECT max(e.at) FROM job_status_events e WHERE e.job_order_id = j.id) AS last_at
+        FROM job_orders j
+        JOIN vehicles v ON v.id = j.vehicle_id
+        JOIN contragents c ON c.id = j.contragent_id
+        LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
+       WHERE (j.status IN ('BAGLANDI', 'LEGV') OR j.car_released)
+         AND (NOT ${today} OR (j.status <> 'LEGV'
+              AND (j.status IN ('TEHVIL_VERILDI', 'BAGLANDI') OR j.car_released)))
+         AND (${q.trim()} = '' OR j.number ILIKE ${like(q)} OR j.vin_snapshot ILIKE ${like(q)}
+              OR replace(coalesce(vp.plate_display, j.plate_snapshot), '-', '') ILIKE ${like(q.replace(/[\s-]/g, ""))})
+    ) h
+     WHERE NOT ${today} OR baku_date(h.last_at) = baku_date()
+     ORDER BY h.last_at DESC LIMIT 200`);
   return rows;
 }

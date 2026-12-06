@@ -8,7 +8,7 @@ import { normalizePlate } from "./plates";
 import { isValidVin, normalizeVin } from "./vin";
 
 export { normalizePlate } from "./plates";
-export { isValidVin, normalizeVin } from "./vin";
+export { isValidVin, normalizeVin, vinProblem, type VinProblem } from "./vin";
 
 // Vehicle identity and plate history (spec 00, section 3a; R25).
 

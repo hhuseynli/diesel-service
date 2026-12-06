@@ -35,6 +35,23 @@ and payments. Source: `intent/00-backbone.md`.
 | Anbardar, kassir, mühasib | Office PC | Warehouse, cash and bank payments (later milestones) |
 | Clients | Phone, by message | Approve estimates, collect the car (later milestones) |
 
+## Fleet and volume (owner, 2026-12-06)
+
+- **About 16 vehicles a day, 6–7 in the workshop at a time.** Mostly light and medium trucks and vans, plus cars.
+- **Main models:**
+  - **Mercedes-Benz:** Sprinter, Atego, Axor, E-Class, C-Class.
+  - **Isuzu:** NKR55, NPR66, NPR75, NQR, NMR85.
+  - **Ford:** Transit, Transit Custom, Transit Connect, Fusion.
+  - **Mitsubishi:** L200 (written "R200"), Canter.
+  - **Hyundai:**
+    - H100;
+    - HD35, HD45 (written "H45"), HD65, HD72, HD78, Mighty, EX8, EX9 (the HD and EX names are the Mighty's export names);
+    - HD120, County;
+    - Elantra, Sonata, Grandeur, Accent.
+  - **Toyota:** Corolla, Land Cruiser Prado, Camry.
+  - **Others:** Renault Megane, Fiat Doblo, Infiniti FX37, Lada Largus.
+- **Workshop spellings** such as "Ateko", "Aksur" and "Larguse" are read as the models above (`lib/vehicles/models.ts`).
+
 ## Terminology
 
 Azerbaijani only. "Formen" for the foreman; **"Usta" for a mechanic** (user decision

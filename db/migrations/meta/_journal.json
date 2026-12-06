@@ -274,6 +274,62 @@
       "when": 1796556269562,
       "tag": "0038_workshop_bays_review",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796565627733,
+      "tag": "0039_job_board_lane_hours",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796568194791,
+      "tag": "0040_vehicle_model_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796568211979,
+      "tag": "0041_vehicle_model_images_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796568879761,
+      "tag": "0042_vehicle_model_images_guard_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796577109055,
+      "tag": "0043_vehicle_pictures_multi",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796577143027,
+      "tag": "0044_vehicle_pictures_multi_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796577823579,
+      "tag": "0045_vehicle_model_images_credit_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796577848735,
+      "tag": "0046_vehicle_model_images_credit_not_null",
+      "breakpoints": true
     }
   ]
 }

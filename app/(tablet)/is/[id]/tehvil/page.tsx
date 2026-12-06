@@ -1,15 +1,17 @@
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { Plate } from "@/app/_ui/Plate";
 import { SignaturePad } from "@/app/_ui/SignaturePad";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { groupThousands } from "@/lib/money";
 import { handOverAction } from "../../../actions";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 
 // 6.1 Təhvil-Təslim (spec 01, 3.7; plan 04, B11): what was done and what happens to the old
 // parts, then the person collecting the car signs. The act is numbered on "Təhvil ver".
+// The person who brought the car is offered first: usually the same driver (plan 04d, D10).
 
 export default async function HandoverPage({
   params,
@@ -23,10 +25,11 @@ export default async function HandoverPage({
   const t = await getTranslations("job");
   const tu = await getTranslations("ui");
   const ti = await getTranslations("intake");
+  const paid = job.status === "ODENILDI";
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={t("handoverScreen")} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={t("handoverScreen")} />
       <main className="frame">
         <form action={handOverAction} className="main" style={{ ["--side" as string]: "460px" }}>
           <input type="hidden" name="jobId" value={job.id} />
@@ -62,22 +65,40 @@ export default async function HandoverPage({
                 </span>
               </>
             )}
-            <span className="divider" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Icon name="hourglass" size={18} />
-              {job.status === "ODENILDI" ? t("paymentDone") : t("paymentWaiting")}
+            {/* Paid and unpaid look different, by icon and words, not colour alone (D8). */}
+            <span
+              className={`pay-line divider ${paid ? "paid" : "unpaid"}`}
+              data-testid="payment-line"
+            >
+              <Icon name={paid ? "ok" : "warn"} size={20} />
+              {paid ? t("paymentDone") : t("paymentWaiting")}
             </span>
           </section>
           <section className="panel" style={{ gap: 12 }}>
             <ErrorNote code={query.e} />
+            <FormDraft name="handover" />
             <span className="h-panel">{t("collector")}</span>
             <div className="grid-2" style={{ gap: 10 }}>
               <div className="field">
                 <label htmlFor="signerName">{ti("signerName")}</label>
-                <input id="signerName" className="input" name="signerName" required />
+                <input
+                  id="signerName"
+                  className="input"
+                  name="signerName"
+                  defaultValue={job.driver ?? undefined}
+                  required
+                />
               </div>
               <div className="field">
                 <label htmlFor="signerPhone">{ti("signerPhone")}</label>
-                <input id="signerPhone" className="input" name="signerPhone" type="tel" required />
+                <input
+                  id="signerPhone"
+                  className="input"
+                  name="signerPhone"
+                  type="tel"
+                  defaultValue={job.driverPhone ?? undefined}
+                  required
+                />
               </div>
             </div>
             <SignaturePad

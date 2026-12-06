@@ -8,6 +8,8 @@ let tables: string[];
 const APPEND_ONLY = ["audit_log", "job_status_events", "login_attempts"];
 // Sign-in bookkeeping: stamped but not audited, last_seen_at changes on every request (plan 03, A9).
 const OPERATIONAL = ["sessions"];
+// Counters: stamped and guarded, not audited (the number shows elsewhere; plan 04f, M4).
+const COUNTERS = ["document_counters", "provider_calls"];
 
 beforeAll(async () => {
   t = await createTestDb();
@@ -67,6 +69,7 @@ describe("catalog", () => {
       "odometer_readings",
       "parts_requests",
       "planned_services",
+      "provider_calls",
       "qr_stickers",
       "quality_checks",
       "removed_parts",
@@ -76,6 +79,7 @@ describe("catalog", () => {
       "tablet_devices",
       "user_roles",
       "users",
+      "vehicle_model_images",
       "vehicle_plates",
       "vehicles",
       "vin_decodes",
@@ -131,7 +135,7 @@ describe("catalog", () => {
       const triggers = await triggersOf(table);
       // Append-only logs have `at` instead of created_*; counters are not audited.
       if (!APPEND_ONLY.includes(table)) expect(triggers, table).toContain("stamp_created");
-      if (![...APPEND_ONLY, ...OPERATIONAL, "document_counters"].includes(table)) {
+      if (![...APPEND_ONLY, ...OPERATIONAL, ...COUNTERS].includes(table)) {
         expect(triggers, table).toContain("audit_row");
       }
     }
@@ -175,6 +179,8 @@ describe("catalog", () => {
     expect(await triggersOf("workshop_bays")).toContain("workshop_bays_guard");
     expect(await triggersOf("bay_assignments")).toContain("bay_assignments_guard");
     expect(await triggersOf("job_orders")).toContain("job_leaves_bay");
+    expect(await triggersOf("vehicle_model_images")).toContain("vehicle_model_images_guard");
+    expect(await triggersOf("provider_calls")).toContain("provider_calls_guard");
   });
 
   it("every SECURITY DEFINER function pins its search_path", async () => {

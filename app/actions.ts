@@ -11,6 +11,7 @@ import {
   setSessionCookie,
   withSessionActor,
 } from "@/lib/auth/context";
+import { safeReturnPath } from "@/lib/auth/return-path";
 import { getDb } from "@/lib/db/client";
 
 // Server actions for sign-in. Errors go back as a code in the URL; the page shows the
@@ -40,8 +41,10 @@ export async function pinAction(form: FormData) {
   const who = /^[0-9a-f-]{36}$/.test(userId) ? `u=${userId}&` : "";
   if (result.status !== "OK") redirect(`/pin?${who}e=${result.status}`);
   await setSessionCookie(result.token);
-  // On the tablet the board is home (design 1.4).
-  redirect("/isler");
+  const next = safeReturnPath(text(form, "next"));
+  // The same person returns to the screen they were on before the lock; anyone else
+  // starts on the board, the tablet's home (design 1.4; plan 04d, D5).
+  redirect(next && text(form, "nextUser") === userId ? next : "/isler");
 }
 
 export async function signOutAction() {

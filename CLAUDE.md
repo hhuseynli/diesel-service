@@ -59,3 +59,6 @@ Skills in `.claude/skills/` hold the detailed rules: `audit-rules`,
 ## Things Claude gets wrong
 (Add a line here whenever the same mistake happens twice.)
 - Editing an existing migration instead of adding a new one.
+- Stacking a PR on another PR's branch. The owner merges in GitHub's order, so the second
+  PR lands in the first one's branch, not in main (#4, #8). Open every PR against main;
+  if work must wait for another PR, keep it unpushed or open it as a draft.

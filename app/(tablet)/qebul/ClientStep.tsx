@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { Notice } from "@/app/_ui/Notice";
 import { StepBar } from "@/app/_ui/StepBar";
@@ -120,6 +121,7 @@ export async function ClientStep({ params, vehicle }: { params: Params; vehicle:
           {params.new === "1" && !client ? (
             <form action={createClientAction} className="field">
               <input type="hidden" name="back" value={href(params)} />
+              <FormDraft name={`intake-client-${vehicle.id}`} />
               <div className="chips">
                 <label className="chip">
                   <input type="radio" name="kind" value="FIZIKI" defaultChecked />

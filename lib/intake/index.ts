@@ -21,6 +21,7 @@ import {
 } from "@/db/schema";
 import { withReason } from "@/lib/audit";
 import type { Db, Tx } from "@/lib/db/types";
+import { isUuid } from "@/lib/db/uuid";
 import { createDraft, submitDocument } from "@/lib/documents";
 import {
   moveJob,
@@ -33,6 +34,7 @@ import { Quantity } from "@/lib/money";
 import { requirePermission } from "@/lib/permissions";
 import { getSetting } from "@/lib/settings";
 import { formenMoves, type MoveId } from "@/lib/jobs/board";
+import { sameUstas, serviceUstas, ustaChange } from "@/lib/jobs/ustas";
 
 // The formen's work on the tablet (spec 01; plan 04): receiving a car, inspection, and
 // the workshop steps up to handover. The database enforces the preconditions of each
@@ -68,6 +70,37 @@ export class ReasonRequiredError extends ClientInputError {}
 
 /** A VÖEN that is not 10 digits; an individual may leave it empty. */
 export class InvalidVoenError extends ClientInputError {}
+
+/**
+ * What the formen's screen showed is no longer so: another tablet changed the usta or the
+ * bay meanwhile (plan 04d, D6). Nothing is written; the board refreshes.
+ */
+export class AssignmentChangedError extends ClientInputError {}
+
+/** Services and parts belong to a finding: without "Nə tapıldı?" nothing is saved (C1). */
+export class FindingRequiredError extends ClientInputError {}
+
+/** A finding needs at least one photo or video (R2). */
+export class FindingPhotoRequiredError extends ClientInputError {}
+
+/** An old part is returned, disposed of or claimed: the formen says which (R7). */
+export class DispositionRequiredError extends ClientInputError {}
+
+/** A failed quality check says what failed, so the usta knows what to fix (plan 04d, D9). */
+export class CheckNotesRequiredError extends ClientInputError {}
+
+/** The intake's "Usta sonra" chip: no usta yet, said on purpose (plan 04d, B1). */
+export const USTA_LATER = "later";
+
+/**
+ * The usta chosen at intake: an usta, or "later" said on purpose. Nothing is preselected,
+ * so an empty choice is refused rather than defaulted (plan 04d, B1).
+ */
+export function intakeUsta(value: string): string | undefined {
+  if (value === USTA_LATER) return undefined;
+  if (!isUuid(value)) throw new UstaRequiredError("Choose the usta, or say it comes later");
+  return value;
+}
 
 /** How the car was matched to its VIN (3.2; R8). */
 export type VinCheck = "LAST6_CONFIRMED" | "NEW_VEHICLE";
@@ -280,9 +313,32 @@ export async function correctFinding(
   return row!.id;
 }
 
-/** The job's mechanic, chosen at intake or later (3.6, "Select the mechanic"). */
-export async function assignMechanic(tx: Tx, jobId: string, mechanicId: string): Promise<void> {
+/**
+ * The job's lead usta, chosen at intake or later (3.6, "Select the mechanic"; plan 04d, D1):
+ * every record on the job defaults to him (findings, services, old parts, the check). `expected` is
+ * the mechanic the formen's screen showed (null: none). If another tablet changed it since,
+ * the change is refused instead of overwriting theirs (plan 04d, D6).
+ */
+export async function assignMechanic(
+  tx: Tx,
+  jobId: string,
+  mechanicId: string,
+  expected?: string | null,
+): Promise<void> {
   await requirePermission(tx, "RECORD_INSPECTION");
+  if (expected !== undefined) {
+    const [job] = await tx
+      .select({ mechanicId: jobOrders.mechanicId })
+      .from(jobOrders)
+      .where(eq(jobOrders.id, jobId))
+      .for("update");
+    const current = job?.mechanicId ?? null;
+    // Someone else chose the same usta: nothing to change, nothing to refuse.
+    if (current === mechanicId) return;
+    if (current !== expected) {
+      throw new AssignmentChangedError("The job's usta changed since the screen was drawn");
+    }
+  }
   await withReason(tx, "audit.mechanicAssigned", () =>
     tx.update(jobOrders).set({ mechanicId }).where(eq(jobOrders.id, jobId)),
   );
@@ -310,28 +366,41 @@ export async function addPlannedService(
 /**
  * The ustas on a service from now on (U1): new ones are added, ones left out are taken off
  * with the reason. Any change clears the service's split for management to set again.
+ * `expected` is the set the formen's screen showed: if another tablet changed the service
+ * since, the change is refused rather than written over theirs (plan 04d, D6). The same
+ * set chosen on two tablets is not a conflict.
  */
 export async function setServiceMechanics(
   tx: Tx,
   serviceId: string,
   mechanicIds: string[],
   reason: string,
+  expected?: string[],
 ): Promise<void> {
   await requirePermission(tx, "RECORD_INSPECTION");
   const wanted = new Set(mechanicIds);
   if (wanted.size === 0) throw new UstaRequiredError("A service keeps one or more ustas");
+  // Changes to one service are serialised on its row (0035), so the check below holds.
+  await tx
+    .select({ id: plannedServices.id })
+    .from(plannedServices)
+    .where(eq(plannedServices.id, serviceId))
+    .for("update");
   const active = await tx
     .select({ id: serviceMechanics.id, mechanicId: serviceMechanics.mechanicId })
     .from(serviceMechanics)
     .where(and(eq(serviceMechanics.plannedServiceId, serviceId), isNull(serviceMechanics.endedAt)));
-  const leaving = active.filter((a) => !wanted.has(a.mechanicId));
-  const joining = [...wanted].filter((id) => !active.some((a) => a.mechanicId === id));
-  if (leaving.length === 0 && joining.length === 0) return;
+  const current = active.map((a) => a.mechanicId);
+  if (sameUstas(current, [...wanted])) return;
+  if (expected !== undefined && !sameUstas(current, expected)) {
+    throw new AssignmentChangedError("The service's ustas changed since the screen was drawn");
+  }
+  const { joining, leaving } = ustaChange(current, [...wanted]);
   if (leaving.length > 0 && reason.trim() === "") {
     throw new ReasonRequiredError("Taking an usta off a service needs a reason");
   }
   await withReason(tx, reason.trim() || "audit.serviceMechanicsChanged", async () => {
-    for (const row of leaving) {
+    for (const row of active.filter((a) => leaving.includes(a.mechanicId))) {
       await tx
         .update(serviceMechanics)
         .set({ endedAt: sql`now()`, endedBy: sql`current_actor()`, endReason: reason.trim() })
@@ -355,6 +424,54 @@ export async function setServiceMechanics(
   });
 }
 
+/**
+ * Changes the job's lead usta from the panel (plan 04d, D1), checked against the lead the
+ * panel showed (`expected`, null: none). `follow` lists the services that move with him:
+ * each must still have the old lead as its only usta, or nothing is written. Returns the
+ * services that moved, so an undo can move exactly those back. `to` null takes the lead
+ * off (an undo back to "no usta yet").
+ */
+export async function changeLead(
+  tx: Tx,
+  jobId: string,
+  to: string | null,
+  expected: string | null,
+  follow: string[] = [],
+): Promise<string[]> {
+  await requirePermission(tx, "RECORD_INSPECTION");
+  const [job] = await tx
+    .select({ mechanicId: jobOrders.mechanicId })
+    .from(jobOrders)
+    .where(eq(jobOrders.id, jobId))
+    .for("update");
+  if (!job) throw new ClientInputError("No such job");
+  const current = job.mechanicId ?? null;
+  // Another tablet made the same change: nothing to change, nothing to refuse.
+  if (current === to) return [];
+  if (current !== expected) {
+    throw new AssignmentChangedError("The job's lead changed since the screen was drawn");
+  }
+  if (follow.length > 0 && (to === null || expected === null)) {
+    throw new ClientInputError("Services follow from one lead to another");
+  }
+  await withReason(tx, "audit.mechanicAssigned", () =>
+    tx.update(jobOrders).set({ mechanicId: to }).where(eq(jobOrders.id, jobId)),
+  );
+  const moved = [...new Set(follow)];
+  if (moved.length > 0) {
+    const own = await tx
+      .select({ id: plannedServices.id })
+      .from(plannedServices)
+      .where(and(eq(plannedServices.jobOrderId, jobId), inArray(plannedServices.id, moved)));
+    if (own.length !== moved.length) throw new ClientInputError("A service of another job");
+    for (const serviceId of moved) {
+      // Refused (changed elsewhere) unless the old lead is still alone on it.
+      await setServiceMechanics(tx, serviceId, [to!], "audit.leadFollowed", [expected!]);
+    }
+  }
+  return moved;
+}
+
 export async function addPartsRequest(
   tx: Tx,
   jobId: string,
@@ -371,6 +488,52 @@ export async function addPartsRequest(
     })
     .returning({ id: partsRequests.id });
   return row!.id;
+}
+
+/** One "Saxla" on the finding form (4.1): the finding with its evidence, its work, its parts. */
+export interface FindingInput {
+  /** Who found it; empty means the job's lead (plan 04d, D1). */
+  mechanicId?: string;
+  description: string;
+  attachmentIds: string[];
+  /** A correction of an earlier finding, with the reason (3.6). */
+  corrects?: { findingId: string; reason: string };
+  /** The work it needs and the ustas on it; none ticked means the finding's usta. */
+  service?: { description: string; mechanicIds: string[] };
+  parts?: { description: string; quantity: string; unitHint?: string }[];
+}
+
+/**
+ * Saves a finding (or its correction), then the service and parts it needs, all or
+ * nothing. A service or parts without a finding are refused: on their own they would be
+ * invisible on the job card and to the warehouse (plan 04d, C1).
+ */
+export async function saveFinding(tx: Tx, jobId: string, input: FindingInput): Promise<string> {
+  await requirePermission(tx, "RECORD_INSPECTION");
+  if (input.description.trim() === "") {
+    throw new FindingRequiredError("Services and parts are saved with their finding");
+  }
+  // The finder defaults to the lead; every finding still names its usta (R3).
+  const mechanicId = await workMechanic(tx, jobId, input.mechanicId);
+  if (!isUuid(mechanicId)) throw new UstaRequiredError("A finding names its usta (R3)");
+  if (input.attachmentIds.length === 0) {
+    throw new FindingPhotoRequiredError("A finding needs at least one photo or video (R2)");
+  }
+  const finding = { ...input, mechanicId };
+  const id = input.corrects
+    ? await correctFinding(tx, input.corrects.findingId, finding, input.corrects.reason)
+    : await addFinding(tx, jobId, finding);
+  const service = input.service?.description.trim();
+  if (service) {
+    await addPlannedService(tx, jobId, {
+      description: service,
+      mechanicIds: serviceUstas(mechanicId, input.service!.mechanicIds),
+    });
+  }
+  for (const part of input.parts ?? []) {
+    if (part.description.trim()) await addPartsRequest(tx, jobId, part);
+  }
+  return id;
 }
 
 /** "Anbara göndər": the parts list goes to the warehouse queue (BAXIS). */
@@ -427,8 +590,9 @@ export async function backToRepair(tx: Tx, jobId: string, reason: string): Promi
 }
 
 /**
- * The mechanic for a work row (R3): the one the formen chose, else the job's mechanic.
- * A quality check or a removed part always names one.
+ * The usta for a record (R3): the one the formen chose, else the job's lead (plan 04d, D1).
+ * A finding, a quality check or a removed part always names one; with no lead yet the
+ * formen has to choose.
  */
 async function workMechanic(tx: Tx, jobId: string, chosen?: string): Promise<string> {
   if (chosen) return chosen;
@@ -436,9 +600,13 @@ async function workMechanic(tx: Tx, jobId: string, chosen?: string): Promise<str
     .select({ mechanicId: jobOrders.mechanicId })
     .from(jobOrders)
     .where(eq(jobOrders.id, jobId));
-  if (!job?.mechanicId) throw new ClientInputError("Choose the mechanic who did the work");
+  if (!job?.mechanicId) throw new UstaRequiredError("Choose the usta: the job has no lead yet");
   return job.mechanicId;
 }
+
+/** What happens to an old part (R7), in screen order. */
+export const DISPOSITIONS = ["RETURNED_TO_CLIENT", "DISPOSED", "WARRANTY_CLAIM"] as const;
+export type Disposition = (typeof DISPOSITIONS)[number];
 
 export async function recordRemovedPart(
   tx: Tx,
@@ -446,11 +614,15 @@ export async function recordRemovedPart(
   input: {
     description: string;
     photoId: string;
-    disposition: "RETURNED_TO_CLIENT" | "DISPOSED" | "WARRANTY_CLAIM";
+    disposition: Disposition;
     mechanicId?: string;
   },
 ): Promise<string> {
   await requirePermission(tx, "RECORD_INSPECTION");
+  // Nothing is preselected on the form, so a missing answer is the formen's to give (C5).
+  if (!DISPOSITIONS.includes(input.disposition)) {
+    throw new DispositionRequiredError("Say what happens to the old part");
+  }
   const mechanicId = await workMechanic(tx, jobId, input.mechanicId);
   const [row] = await tx
     .insert(removedParts)
@@ -473,7 +645,8 @@ export async function qualityChecklist(db: Db | Tx): Promise<string[]> {
 
 /**
  * The quality check (spec 01, 3.7). When every item passes, the job moves to HAZIR;
- * otherwise it stays in work. Returns whether it passed.
+ * otherwise it stays in work, and the notes say what failed (plan 04d, D9). Returns
+ * whether it passed.
  */
 export async function qualityCheck(
   tx: Tx,
@@ -490,6 +663,9 @@ export async function qualityCheck(
   await requirePermission(tx, "RECORD_INSPECTION");
   const checklist = await qualityChecklist(tx);
   const passed = !input.failed && checklist.every((item) => input.items[item] === true);
+  if (!passed && !input.notes?.trim()) {
+    throw new CheckNotesRequiredError("A failed quality check needs notes");
+  }
   await tx.insert(qualityChecks).values({
     jobOrderId: jobId,
     mechanicId: await workMechanic(tx, jobId, input.mechanicId),

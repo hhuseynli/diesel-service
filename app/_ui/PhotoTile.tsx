@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
  * A camera tile (Komponent · Foto yeri): empty (dashed, "Çəkmək üçün toxunun"), then the
  * photo with a green border and a tick. The file input is inside the label, named by it.
  * Camera only: `capture` opens the camera, not the gallery (spec 00, section 8).
+ * `existing` shows a photo already uploaded, kept unless the tile is tapped again.
  */
 export function PhotoTile({
   name,
@@ -18,6 +19,8 @@ export function PhotoTile({
   multiple = false,
   width,
   height,
+  existing,
+  missing,
   onPick,
 }: {
   name: string;
@@ -28,13 +31,19 @@ export function PhotoTile({
   multiple?: boolean;
   width?: number;
   height?: number;
+  existing?: string;
+  /** The message when the photo is required and missing, if not the usual "Şəkil çəkin." */
+  missing?: string;
   onPick?: (count: number) => void;
 }) {
   const t = useTranslations("ui");
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(existing ?? null);
   const [video, setVideo] = useState(false);
-  const [count, setCount] = useState(0);
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  const [count, setCount] = useState(existing ? 1 : 0);
+  useEffect(
+    () => () => void (preview?.startsWith("blob:") && URL.revokeObjectURL(preview)),
+    [preview],
+  );
 
   const style = {
     "--w": width ? `${width}px` : undefined,
@@ -51,10 +60,19 @@ export function PhotoTile({
         accept={accept}
         capture="environment"
         required={required}
+        data-missing={missing}
         multiple={multiple}
         onChange={(e) => {
           const files = e.currentTarget.files;
           const first = files?.[0];
+          // Nothing picked (the camera was closed): the kept photo, if any, stays.
+          if (!first && existing) {
+            setCount(1);
+            setPreview(existing);
+            setVideo(false);
+            onPick?.(0);
+            return;
+          }
           setCount(files?.length ?? 0);
           setVideo(Boolean(first?.type.startsWith("video/")));
           setPreview(first?.type.startsWith("image/") ? URL.createObjectURL(first) : null);

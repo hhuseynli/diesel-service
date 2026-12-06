@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db/client";
 import { isUuid } from "@/lib/db/uuid";
 import { formatDate } from "@/lib/format";
 import { lastReading, vehicleSummary } from "@/lib/intake/queries";
+import { INTAKE_SLOTS } from "@/lib/intake";
 import { getSetting } from "@/lib/settings";
 import { ClientStep } from "./ClientStep";
 import { ComplaintsStep } from "./ComplaintsStep";
@@ -18,6 +19,13 @@ import { VinCheck } from "./VinCheck";
 
 // Receiving a car (spec 01, 3.2-3.5; design 2.1-3.3), one step per screen, the step kept
 // in the URL (./params.ts). Nothing is written to the job until "Saxla" (saveIntake).
+
+/** The six photo ids already uploaded on this intake, by slot, or none. */
+function keptPhotos(p: string | undefined): Record<string, string> | undefined {
+  const ids = (p ?? "").split(".");
+  if (ids.length !== INTAKE_SLOTS.length || !ids.every(isUuid)) return undefined;
+  return Object.fromEntries(INTAKE_SLOTS.map((slot, i) => [slot, ids[i]!]));
+}
 
 export default async function IntakePage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireSessionUser();
@@ -36,7 +44,8 @@ export default async function IntakePage({ searchParams }: { searchParams: Promi
   if (params.go !== "1" || !isUuid(params.c)) {
     return <ClientStep params={params} vehicle={vehicle} />;
   }
-  if (!params.p) {
+  // Step 3, or back on it from step 4 with the photos and the reading kept (ph=1).
+  if (!params.p || params.ph === "1") {
     const t = await getTranslations("intake");
     const tu = await getTranslations("ui");
     const previous = await lastReading(db, vehicle.id);
@@ -45,12 +54,19 @@ export default async function IntakePage({ searchParams }: { searchParams: Promi
     return (
       <>
         <TabletBar
-          back={{ href: href(params, { go: undefined }), label: tu("back") }}
+          back={{
+            href: href(params, { go: undefined, ph: params.p ? "1" : undefined }),
+            label: tu("back"),
+          }}
           title={t("title")}
         />
         <StepBar step={3} />
         <PhotosForm
           back={href(params)}
+          draft={`intake-photos-${vehicle.id}`}
+          kept={keptPhotos(params.p)}
+          km={params.km}
+          reason={params.r}
           previous={
             previous
               ? {

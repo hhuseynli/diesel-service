@@ -64,6 +64,9 @@ export default async function HomePage() {
               <Link href="/idare/bolgu" className="btn outline">
                 {t("splitLink")}
               </Link>
+              <Link href="/idare/sekiller" className="btn outline">
+                {t("imagesLink")}
+              </Link>
             </div>
           )}
           {alerts.length > 0 && (
