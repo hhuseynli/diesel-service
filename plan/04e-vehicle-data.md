@@ -104,3 +104,19 @@ Sources:
   - Heavy trucks are not covered, so they get the logo instead (or the workshop's own picture). Its `/brand-logo` has no DAF, Scania or Kamaz logo (404), so those show the truck icon until management uploads pictures.
   - The key goes into production secrets, not the repository.
 - **The key itself:** it was shared in the chat and is now only in the git-ignored `.env.local`. Rotate it if the chat is shared.
+
+## The owner's fleet (added 2026-12-06)
+
+The owner listed the main models (PRODUCT.md, "Fleet and volume"), and each was checked against CarImagesAPI the same day.
+
+- **Pictured by CarImagesAPI:**
+  - Sprinter, E-Class and C-Class;
+  - Transit, Transit Custom, Transit Connect and Fusion;
+  - L200;
+  - H100, and the **Mighty** (which covers HD35–HD78 and EX8/EX9);
+  - Elantra, Sonata, Grandeur and Accent;
+  - Corolla, Prado and Camry;
+  - Megane, Doblo, FX37 and Largus.
+- **Not pictured:** Atego, Axor, the Isuzu N-series, Canter, HD120 and County. The provider's "N-Series" is a wrong vehicle (an i-Series pickup), so these models are never asked about. They take the workshop's own picture, or the logo.
+- `lib/vehicles/models.ts` holds the aliases and the not-at-provider list, with unit tests. Own pictures are looked up under the written name, then the canonical one.
+

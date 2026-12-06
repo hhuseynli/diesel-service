@@ -8,6 +8,7 @@
 // is never in a URL the browser sees; external answers are cached until the end of the UTC
 // day (CarImagesAPI's own links expire then); no external image is stored.
 
+import { atProvider, canonicalModel, truckAtProvider } from "./models";
 import { vehicleKind } from "./kind";
 
 /** A provider's answer: a link to show, or nothing to show. */
@@ -165,15 +166,23 @@ async function cached(
 /** Walks the chain for one vehicle (plan 04e, V2). */
 export async function resolveVehicleImage(q: ImageQuery, deps: ImageDeps): Promise<VehicleImage> {
   const make = q.make.trim();
-  const model = q.model.trim();
+  const written = q.model.trim();
   if (!make) return { kind: "icon" };
-  if (model) {
-    const own = await deps.ownPicture(make, model, q.year);
+  // "HD78" is the Mighty to the provider; an own picture may be under either name.
+  const model = written ? canonicalModel(make, written) : "";
+  if (written) {
+    const own =
+      (await deps.ownPicture(make, written, q.year)) ??
+      (model !== written ? await deps.ownPicture(make, model, q.year) : null);
     if (own) return { kind: "own", attachmentId: own };
   }
   const provider = deps.provider;
   if (!provider) return { kind: "icon" };
-  if (model && vehicleKind(make, model) === "car") {
+  const ask =
+    model &&
+    atProvider(make, model) &&
+    (vehicleKind(make, model) === "car" || truckAtProvider(make, model));
+  if (ask) {
     const key = `picture|${norm(make)}|${norm(model)}|${q.year ?? ""}|${q.width}`;
     const picture = await cached(deps, key, (signal) =>
       provider.picture({ ...q, make, model }, signal),

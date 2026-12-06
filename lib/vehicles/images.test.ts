@@ -179,6 +179,43 @@ describe("the picture chain", () => {
     expect(await resolveVehicleImage({ ...tucson, make: "" }, deps)).toEqual({ kind: "icon" });
   });
 
+  it("the owner's fleet: HD78 is pictured as the Mighty; Isuzu N-series is never asked", async () => {
+    const { asked, deps } = setup({ picture: { kind: "url", url: CDN } });
+    const hd78 = { make: "Hyundai", model: "HD78", year: 2015, width: 200 };
+    expect(await resolveVehicleImage(hd78, deps)).toEqual({ kind: "picture", url: CDN });
+    // The provider's "N-Series" is an i-Series pickup: a wrong picture is worse than a logo.
+    await resolveVehicleImage({ make: "Isuzu", model: "NPR 75", year: 2012, width: 200 }, deps);
+    await resolveVehicleImage(
+      { make: "Mitsubishi", model: "Canter", year: 2010, width: 200 },
+      deps,
+    );
+    await resolveVehicleImage(
+      { make: "Mercedes", model: "Ateko 1218", year: 2008, width: 200 },
+      deps,
+    );
+    expect(asked).toEqual([
+      "picture Hyundai Mighty",
+      "logo Isuzu",
+      "logo Mitsubishi",
+      "logo Mercedes",
+    ]);
+  });
+
+  it("an own picture is found under the written name or the canonical one", async () => {
+    const seen: string[] = [];
+    const { deps } = setup({});
+    deps.ownPicture = async (_make, model) => {
+      seen.push(model);
+      return model === "Mighty" ? "att-mighty" : null;
+    };
+    const hd65 = { make: "Hyundai", model: "HD65", year: null, width: 200 };
+    expect(await resolveVehicleImage(hd65, deps)).toEqual({
+      kind: "own",
+      attachmentId: "att-mighty",
+    });
+    expect(seen).toEqual(["HD65", "Mighty"]);
+  });
+
   it("widths are rounded up to a few steps", () => {
     expect([1, 200, 201, 800, 5000].map(imageWidth)).toEqual([200, 200, 400, 800, 800]);
   });
