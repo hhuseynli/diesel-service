@@ -1,0 +1,691 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import { useTranslations } from "next-intl";
+import { Icon } from "@/app/_ui/Icon";
+import { formatDate } from "@/lib/format";
+import type { BoardData, JobPanel, PanelCard } from "@/lib/intake/panel";
+import {
+  cardFlags,
+  dropMove,
+  FILTERS,
+  inWorkshop,
+  matches,
+  STEP_OF,
+  STEP_STATUSES,
+  STEPS,
+  timerTone,
+  type Filter,
+  type Move,
+  type Step,
+} from "@/lib/jobs/board";
+import { clearBay, loadBoard, loadPanel, moveCard, setBay, setUsta, type Why } from "./actions";
+import { BayMap } from "./BayMap";
+import { Card, type CardView } from "./Card";
+import { Detail, type Ask } from "./Detail";
+import { useCardDrag } from "./useCardDrag";
+import { worstPanel } from "./worst-case";
+
+// The formen panel (plan 04c): the workshop as a POS floor. Seven columns of cars, a strip
+// of counts that filter them, a detail panel beside them, and the bay map. Moves are
+// optimistic and roll back on refusal (K10); the board refreshes every 20 s, but never
+// under a finger.
+
+const REFRESH_MS = 20_000;
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+interface Toast {
+  id: number;
+  text: string;
+  retry?: () => void;
+}
+
+export function Board({
+  initial,
+  mechanics,
+  newJob,
+  openJob,
+  sticker,
+  odometerFlag,
+  frozen,
+}: {
+  initial: BoardData;
+  mechanics: { id: string; name: string }[];
+  /** The job intake just opened (K11). */
+  newJob: string | null;
+  /** A job to open and highlight on arrival: the new one, or one picked on another page. */
+  openJob: string | null;
+  sticker: string | null;
+  /** Intake flagged the odometer reading (plan 04, B6). */
+  odometerFlag: boolean;
+  /** Fixture data (the dev worst case): nothing refreshes and nothing is saved. */
+  frozen: boolean;
+}) {
+  const t = useTranslations("panel");
+  const tp = useTranslations("job.progress");
+  const router = useRouter();
+
+  const [data, setData] = useState(initial);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  const [selectedId, setSelectedId] = useState<string | null>(openJob);
+  const [panels, setPanels] = useState<Record<string, JobPanel>>({});
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<"board" | "bays">("board");
+  const [closedOpen, setClosedOpen] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<Set<string>>(() => new Set(openJob ? [openJob] : []));
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const online = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true,
+  );
+  const [unreachable, setOffline] = useState(false);
+  const offline = !online || unreachable;
+  const [announcement, setAnnouncement] = useState("");
+
+  const boardRef = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const queued = useRef<BoardData | null>(null);
+  const mine = useRef(new Set<string>());
+  const flip = useRef<Map<string, DOMRect> | null>(null);
+  const toastSeq = useRef(0);
+  const performRef = useRef<
+    ((card: PanelCard, move: Move, reason?: string, dropped?: DOMRect) => Promise<void>) | null
+  >(null);
+
+  // --- Derived ------------------------------------------------------------------------
+
+  const elapsed = Math.max(0, Math.floor((now - loadedAt) / 60_000));
+  const views = useMemo(() => {
+    const plates = new Map<string, number>();
+    for (const c of data.cards) if (c.plate) plates.set(c.plate, (plates.get(c.plate) ?? 0) + 1);
+    const out = new Map<string, CardView>();
+    for (const card of data.cards) {
+      const minutes = card.minutesInStatus + elapsed;
+      const tone = timerTone(minutes, inWorkshop(card.status, card.carReleased), data.thresholds);
+      const flags = cardFlags({
+        status: card.status,
+        findings: card.findings,
+        hasUsta: Boolean(card.mechanic),
+        held: card.held,
+        checked: card.checked,
+        tone,
+      });
+      const dup = card.plate !== null && (plates.get(card.plate) ?? 0) > 1;
+      out.set(card.id, { card, flags, tone, minutes, vinTail: dup ? card.vin.slice(-5) : null });
+    }
+    return out;
+  }, [data, elapsed]);
+
+  const needle = query.trim().toLocaleLowerCase("az").replace(/[\s-]/g, "");
+  const found = useCallback(
+    (c: PanelCard) =>
+      !needle ||
+      [c.plate ?? "", c.vin, c.number, c.client].some((s) =>
+        s.toLocaleLowerCase("az").replace(/[\s-]/g, "").includes(needle),
+      ),
+    [needle],
+  );
+
+  const columns = useMemo(
+    () =>
+      STEPS.map((step) => ({
+        step,
+        cards: data.cards.filter((c) => STEP_STATUSES[step].includes(c.status) && found(c)),
+      })),
+    [data.cards, found],
+  );
+
+  const onSite = [...views.values()].filter((v) => v.tone !== "none");
+  const counts = Object.fromEntries(
+    FILTERS.map((f) => [f, onSite.filter((v) => matches(v.flags, f)).length]),
+  ) as Record<Filter, number>;
+  const selected = selectedId ? (views.get(selectedId) ?? null) : null;
+  const detail = selected
+    ? frozen
+      ? worstPanel(selected.card)
+      : (panels[selected.card.id] ?? null)
+    : null;
+  const noMatches = needle !== "" && columns.every((c) => c.cards.length === 0);
+
+  // --- Effects ------------------------------------------------------------------------
+
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
+
+  const toast = useCallback((text: string, retry?: () => void) => {
+    const id = ++toastSeq.current;
+    setToasts((all) => [...all.slice(-2), { id, text, retry }]);
+    if (!retry) setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), 5000);
+  }, []);
+
+  const apply = useCallback((next: BoardData) => {
+    setData((prev) => {
+      const before = new Map(prev.cards.map((c) => [c.id, c.since]));
+      const changed = next.cards
+        .filter((c) => before.has(c.id) && before.get(c.id) !== c.since && !mine.current.has(c.id))
+        .map((c) => c.id);
+      const arrived = next.cards.filter((c) => !before.has(c.id)).map((c) => c.id);
+      if (changed.length + arrived.length > 0) {
+        setFlash(new Set([...changed, ...arrived]));
+      }
+      mine.current.clear();
+      return next;
+    });
+    setLoadedAt(Date.now());
+    setNow(Date.now());
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (frozen) return;
+    try {
+      const next = await loadBoard();
+      if (!next) return router.refresh();
+      setOffline(false);
+      if (pressed.current) queued.current = next;
+      else apply(next);
+    } catch {
+      setOffline(true);
+    }
+  }, [apply, frozen, router]);
+
+  useEffect(() => {
+    if (frozen) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, REFRESH_MS);
+    const wake = () => document.visibilityState === "visible" && void refresh();
+    const online = () => {
+      setOffline(false);
+      void refresh();
+    };
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", online);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", online);
+    };
+  }, [frozen, refresh]);
+
+  // A flash shows once (K10).
+  useEffect(() => {
+    if (flash.size === 0) return;
+    const timer = setTimeout(() => setFlash(new Set()), 1600);
+    return () => clearTimeout(timer);
+  }, [flash]);
+
+  // The detail panel's data, loaded per car and again whenever the board changes; the last
+  // one loaded stays on screen meanwhile, so switching cars keeps the panel open.
+  useEffect(() => {
+    if (!selectedId || frozen) return;
+    let live = true;
+    loadPanel(selectedId)
+      .then((p) => live && p && setPanels((all) => ({ ...all, [p.id]: p })))
+      .catch(() => live && setOffline(true));
+    return () => {
+      live = false;
+    };
+  }, [selectedId, frozen, data]);
+
+  // FLIP: cards that moved slide from where they were (transform only, ~200 ms).
+  useLayoutEffect(() => {
+    const before = flip.current;
+    flip.current = null;
+    if (!before || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [id, rect] of before) {
+      const el = document.getElementById(`card-${id}`);
+      if (!el) continue;
+      const after = el.getBoundingClientRect();
+      const dx = rect.left - after.left;
+      const dy = rect.top - after.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+        duration: 200,
+        easing: EASE_OUT,
+      });
+    }
+  }, [data]);
+
+  const snapshot = (dropped?: { id: string; rect: DOMRect }) => {
+    const rects = new Map<string, DOMRect>();
+    boardRef.current?.querySelectorAll<HTMLElement>("[data-card-id]").forEach((el) => {
+      rects.set(el.dataset.cardId!, el.getBoundingClientRect());
+    });
+    if (dropped) rects.set(dropped.id, dropped.rect);
+    flip.current = rects;
+  };
+
+  // --- Actions ------------------------------------------------------------------------
+
+  const why = (w: Why) => t(`why.${w}`);
+
+  const select = useCallback((id: string | null) => {
+    setSelectedId(id);
+    setAsk(null);
+    if (id) setFocusId(id);
+  }, []);
+
+  const perform = useCallback(
+    async (card: PanelCard, move: Move, reason?: string, dropped?: DOMRect) => {
+      if (move.kind === "form") {
+        router.push(`/is/${card.id}/${move.screen}`);
+        return;
+      }
+      if (move.kind === "reason" && reason === undefined) {
+        select(card.id);
+        setAsk({ kind: "move", move });
+        return;
+      }
+      const plate = card.plate ?? t("card.noPlate");
+      if (offline) {
+        toast(
+          t("states.failed", {
+            plate,
+            why: t("why.offline"),
+          }),
+        );
+        return;
+      }
+      const prev = {
+        status: card.status,
+        since: card.since,
+        minutesInStatus: card.minutesInStatus,
+      };
+      snapshot(dropped ? { id: card.id, rect: dropped } : undefined);
+      mine.current.add(card.id);
+      setData((d) => ({
+        ...d,
+        cards: d.cards.map((c) =>
+          c.id === card.id
+            ? { ...c, status: move.to, since: new Date().toISOString(), minutesInStatus: -elapsed }
+            : c,
+        ),
+      }));
+      setAnnouncement(t("states.moved", { plate, step: tp(`p${STEP_OF[move.to]}`) }));
+      if (frozen) return;
+      const result = await moveCard(card.id, move.id, reason ?? "");
+      if (result.ok) {
+        void refresh();
+        return;
+      }
+      snapshot();
+      setData((d) => ({
+        ...d,
+        cards: d.cards.map((c) => (c.id === card.id ? { ...c, ...prev } : c)),
+      }));
+      setAnnouncement(t("states.failed", { plate, why: why(result.why) }));
+      toast(
+        t("states.failed", { plate, why: why(result.why) }),
+        () => void performRef.current?.({ ...card, ...prev }, move, reason),
+      );
+    },
+    // `why` and `snapshot` read only refs and translations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [elapsed, frozen, offline, refresh, router, select, t, toast, tp],
+  );
+
+  useEffect(() => {
+    performRef.current = perform;
+  });
+
+  const panelAction = async (fn: () => Promise<{ ok: boolean; why?: Why }>, card: PanelCard) => {
+    if (frozen) return;
+    const result = await fn();
+    if (!result.ok) {
+      toast(
+        t("states.failed", {
+          plate: card.plate ?? t("card.noPlate"),
+          why: why(result.why ?? "generic"),
+        }),
+      );
+    }
+    void refresh();
+  };
+
+  // --- Drag ---------------------------------------------------------------------------
+
+  const drag = useCardDrag(boardRef, {
+    disabled: offline,
+    onActive: (active) => {
+      pressed.current = active;
+      if (!active && queued.current) {
+        const next = queued.current;
+        queued.current = null;
+        // After the card has settled, not under it.
+        setTimeout(() => apply(next), 250);
+      }
+    },
+    target: (id, step) => {
+      const card = views.get(id)?.card;
+      if (!card) return { ok: false };
+      if (dropMove(card, step)) return { ok: true };
+      if (step === STEP_OF[card.status]) return { ok: false };
+      return { ok: false, note: refusal(card, step) };
+    },
+    onDrop: (id, step, rect) => {
+      const card = views.get(id)?.card;
+      const move = card && dropMove(card, step);
+      if (card && move) void perform(card, move, undefined, rect);
+    },
+  });
+
+  function refusal(card: PanelCard, step: Step): string {
+    if (step === 1 && card.status === "QEBUL") return t("refuse.needFinding");
+    if (step === 2) return t("refuse.warehouse");
+    if (step === 3 && STEP_OF[card.status] === 2) return t("refuse.approval");
+    if (step === 6) return t("refuse.payment");
+    return t("refuse.order");
+  }
+
+  // --- Keyboard: arrows move between cards and columns; Enter opens -------------------
+
+  const onCardKey = (e: KeyboardEvent<HTMLElement>, id: string) => {
+    const cols = columns.filter((c) => c.cards.length > 0 && (c.step !== 6 || closedOpen));
+    const ci = cols.findIndex((c) => c.cards.some((x) => x.id === id));
+    if (ci < 0) return;
+    const ri = cols[ci]!.cards.findIndex((x) => x.id === id);
+    let next: string | undefined;
+    if (e.key === "ArrowDown") next = cols[ci]!.cards[ri + 1]?.id;
+    if (e.key === "ArrowUp") next = cols[ci]!.cards[ri - 1]?.id;
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const col = cols[ci + (e.key === "ArrowRight" ? 1 : -1)];
+      next = col?.cards[Math.min(ri, col.cards.length - 1)]?.id;
+    }
+    if (e.key === "Home") next = cols[ci]!.cards[0]?.id;
+    if (e.key === "End") next = cols[ci]!.cards.at(-1)?.id;
+    if (e.key === "Escape" && selectedId) {
+      select(null);
+      return;
+    }
+    if (next) {
+      e.preventDefault();
+      setFocusId(next);
+      document.getElementById(`card-${next}`)?.focus();
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || drag.isDragging() || ask) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("details[open]")) return;
+      select(null);
+      document.getElementById(`card-${selectedId}`)?.focus();
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [selectedId, ask, drag, select]);
+
+  const openCard = useCallback(
+    (id: string) => {
+      if (drag.justDragged()) return;
+      select(selectedId === id ? null : id);
+    },
+    [drag, select, selectedId],
+  );
+
+  const firstFocusable = focusId ?? columns.find((c) => c.cards.length > 0)?.cards[0]?.id ?? null;
+
+  // --- Render -------------------------------------------------------------------------
+
+  const empty = data.cards.length === 0;
+
+  return (
+    <div className="pboard-shell" data-panel={selected ? "open" : undefined}>
+      <header className="ptop">
+        <h1 className="ptop-title">{t("title")}</h1>
+        <div className="psearch" role="search">
+          <Icon name="search" size={20} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t("search")}
+            aria-label={t("searchLabel")}
+            enterKeyHint="search"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {query && (
+            <button
+              type="button"
+              className="icon-btn sm"
+              onClick={() => setQuery("")}
+              aria-label={t("clearSearch")}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          )}
+        </div>
+        <span className="ptop-date num">
+          <Icon name="calendar" size={20} />
+          {formatDate(new Date(now))}
+        </span>
+        <div className="pseg" role="group" aria-label={t("view.label")}>
+          <button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}>
+            <Icon name="board" size={18} />
+            <span>{t("view.board")}</span>
+          </button>
+          <button type="button" aria-pressed={view === "bays"} onClick={() => setView("bays")}>
+            <Icon name="map" size={18} />
+            <span>{t("view.bays")}</span>
+          </button>
+        </div>
+        <Link href="/qebul" className="btn primary ptop-receive">
+          <Icon name="plus" />
+          <span>{t("receive")}</span>
+        </Link>
+      </header>
+
+      {offline && (
+        <div className="pbanner" role="alert">
+          <Icon name="offline" size={20} />
+          {t("states.offline")}
+        </div>
+      )}
+
+      <div className="pstrip" role="group" aria-label={t("filters.label")}>
+        {FILTERS.map((f) => (
+          <button
+            key={f}
+            type="button"
+            className={`pfilter ${f}`}
+            aria-pressed={filter === f}
+            data-zero={counts[f] === 0 || undefined}
+            onClick={() => setFilter(filter === f && f !== "all" ? "all" : f)}
+            data-testid={`filter-${f}`}
+          >
+            {f === "late" && <Icon name="warn" size={16} />}
+            {t(`filters.${f}`)}
+            <span className="num">{counts[f]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="pwork">
+        {view === "bays" ? (
+          <BayMap bays={data.bays} views={views} selectedId={selectedId} onOpen={openCard} />
+        ) : empty ? (
+          <div className="pempty">
+            <Icon name="car" size={40} />
+            <h2>{t("states.emptyBoard")}</h2>
+            <p className="muted">{t("states.emptyBoardSub")}</p>
+            <Link href="/qebul" className="btn primary">
+              <Icon name="plus" />
+              {t("receive")}
+            </Link>
+          </div>
+        ) : (
+          <div className="pboard" ref={boardRef} data-closed={closedOpen ? "open" : undefined}>
+            {columns.map(({ step, cards }) => {
+              const closed = step === 6;
+              const collapsed = closed && !closedOpen;
+              return (
+                <section
+                  key={step}
+                  className="pcol"
+                  data-step={step}
+                  data-tint={step}
+                  data-collapsed={collapsed || undefined}
+                  aria-labelledby={`pcol-${step}`}
+                >
+                  <h2 id={`pcol-${step}`} className="pcol-head">
+                    {closed ? (
+                      <button
+                        type="button"
+                        className="pcol-toggle"
+                        aria-expanded={closedOpen}
+                        onClick={() => setClosedOpen(!closedOpen)}
+                        aria-label={t(closedOpen ? "column.close" : "column.open", {
+                          step: tp(`p${step}`),
+                        })}
+                      >
+                        <span className="pcol-name">{tp(`p${step}`)}</span>
+                        <span className="pcol-count num">{cards.length}</span>
+                      </button>
+                    ) : (
+                      <>
+                        <span className="pcol-name">{tp(`p${step}`)}</span>
+                        <span className="pcol-count num" data-testid={`count-${step}`}>
+                          {cards.length}
+                        </span>
+                      </>
+                    )}
+                  </h2>
+                  {!collapsed && (
+                    <div className="pcol-cards">
+                      {cards.length === 0 && (
+                        <p className="pcol-empty">{needle ? t("searchNone") : t("column.empty")}</p>
+                      )}
+                      {cards.map((c) => {
+                        const v = views.get(c.id)!;
+                        return (
+                          <Card
+                            key={c.id}
+                            view={v}
+                            selected={selectedId === c.id}
+                            dimmed={!matches(v.flags, filter)}
+                            flash={flash.has(c.id)}
+                            focusable={firstFocusable === c.id}
+                            stepLabel={tp(`p${step}`)}
+                            onOpen={openCard}
+                            onPointerDown={drag.onPointerDown}
+                            onKeyDown={onCardKey}
+                          />
+                        );
+                      })}
+                      {closed && <p className="pcol-sub muted small">{t("column.closedToday")}</p>}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+        {noMatches && view === "board" && (
+          <div className="pnomatch" role="status">
+            {t("searchNone")}{" "}
+            <Link href={`/tarixce?q=${encodeURIComponent(query.trim())}`}>
+              {t("searchHistory")}
+            </Link>
+          </div>
+        )}
+        {filter !== "all" && counts[filter] === 0 && view === "board" && !empty && (
+          <div className="pnomatch" role="status">
+            {t("states.noMatch")}{" "}
+            <button type="button" className="link-btn" onClick={() => setFilter("all")}>
+              {t("states.showAll")}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <Detail
+          card={selected.card}
+          detail={detail}
+          minutes={selected.minutes}
+          mechanics={mechanics}
+          bays={data.bays}
+          sticker={selected.card.id === newJob ? sticker : null}
+          isNew={selected.card.id === newJob}
+          odometerFlag={selected.card.id === newJob && odometerFlag}
+          offline={offline}
+          ask={ask}
+          onAsk={setAsk}
+          onClose={() => {
+            const id = selectedId;
+            select(null);
+            if (id) document.getElementById(`card-${id}`)?.focus();
+          }}
+          onMove={(move, reason) => void perform(selected.card, move, reason)}
+          onUsta={(id) => void panelAction(() => setUsta(selected.card.id, id), selected.card)}
+          onBay={(id) => void panelAction(() => setBay(selected.card.id, id), selected.card)}
+          onClearBay={(reason) =>
+            void panelAction(() => clearBay(selected.card.id, reason), selected.card)
+          }
+        />
+      )}
+
+      <div className="ptoasts" aria-live="assertive">
+        {toasts.map((x) => (
+          <div key={x.id} className="ptoast" role="alert">
+            <Icon name="error" size={20} />
+            <span>{x.text}</span>
+            {x.retry && (
+              <button
+                type="button"
+                className="btn sm outline"
+                onClick={() => {
+                  setToasts((all) => all.filter((y) => y.id !== x.id));
+                  x.retry!();
+                }}
+              >
+                {t("states.retry")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-btn sm"
+              aria-label={t("states.dismiss")}
+              onClick={() => setToasts((all) => all.filter((y) => y.id !== x.id))}
+            >
+              <Icon name="close" size={18} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <p className="visually-hidden" aria-live="polite">
+        {announcement}
+      </p>
+    </div>
+  );
+}
+
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}

@@ -62,7 +62,8 @@ test("management needs a TOTP code; then registers the tablet; staff switch in b
   // A wrong PIN stays on the same person's keypad.
   await typePin(page, FORMEN.pin);
   await expect(page).toHaveURL(/\/isler$/);
-  await expect(page.getByRole("banner").getByText(FORMEN.name)).toBeVisible();
+  // Who is signed in shows in the panel's sidebar (plan 04c).
+  await expect(page.getByRole("navigation").getByText(FORMEN.name)).toBeVisible();
 
   // Idle longer than the tablet timeout: the next request goes back to the PIN screen.
   await page.waitForTimeout((IDLE_SECONDS + 1) * 1000);

@@ -238,7 +238,7 @@ export async function saveIntake(form: FormData) {
   });
   const flags = `${result.belowPrevious || result.aboveDailyLimit ? "&od=1" : ""}`;
   const sticker = result.newStickerToken ? `&st=${result.newStickerToken}` : "";
-  redirect(`/is/${result.jobId}?yeni=1${flags}${sticker}`);
+  redirect(`/isler?yeni=${result.jobId}${flags}${sticker}`);
 }
 
 // --- Job card (spec 01, 3.6-3.7) -------------------------------------------------------

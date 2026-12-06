@@ -45,8 +45,7 @@ test("a new car from intake to handover", async () => {
   await t.complaintsAndSave();
 
   jobId = t.jobIdFromUrl();
-  await expect(t.main().getByText(/İş sifarişi IS-\d{4}-\d{6} açıldı/)).toBeVisible();
-  await t.status("QEBUL");
+  await t.cardStatus(jobId, "QEBUL");
   stickerToken = await t.printSticker();
   await page.goto(`/is/${jobId}`);
 

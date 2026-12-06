@@ -384,6 +384,18 @@ export async function startWork(tx: Tx, jobId: string): Promise<void> {
   await moveJob(tx, jobId, "TEMIRDE", "audit.workStarted");
 }
 
+/** "Hissə gözlənilir" from the board (plan 04c, K4): a part turned out missing during work. */
+export async function waitForParts(tx: Tx, jobId: string, reason: string): Promise<void> {
+  if (!reason.trim()) throw new ReasonRequiredError("Waiting for parts needs a reason");
+  await moveJob(tx, jobId, "HISSE_GOZLEYIR", reason.trim());
+}
+
+/** "Təmirə qaytar" (plan 04c, K4): a ready car goes back to work, with the reason. */
+export async function backToRepair(tx: Tx, jobId: string, reason: string): Promise<void> {
+  if (!reason.trim()) throw new ReasonRequiredError("A step back needs a reason");
+  await moveJob(tx, jobId, "TEMIRDE", reason.trim());
+}
+
 /**
  * The mechanic for a work row (R3): the one the formen chose, else the job's mechanic.
  * A quality check or a removed part always names one.

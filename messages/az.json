@@ -12,13 +12,13 @@
     "odometerAlerts": "Yürüş xəbərdarlıqları (son 30 gün)",
     "odometerLower": "{number} · {vin}: {km} km, əvvəlkindən az. Səbəb: {reason}",
     "odometerHigh": "{number} · {vin}: {km} km, gündəlik normadan çox",
-    "payLink": "Təmirçilər və ödəniş",
+    "payLink": "Ustalar və ödəniş",
     "splitLink": "İşlərin bölgüsü"
   },
   "audit": {
-    "serviceMechanicsChanged": "İşi görən təmirçilər dəyişdi",
-    "serviceSplitSet": "İşin təmirçilər arasında bölgüsü təyin edildi",
-    "paySchemeSet": "Təmirçinin ödəniş qaydası təyin edildi",
+    "serviceMechanicsChanged": "İşi görən ustalar dəyişdi",
+    "serviceSplitSet": "İşin ustalar arasında bölgüsü təyin edildi",
+    "paySchemeSet": "Ustanın ödəniş qaydası təyin edildi",
     "plateMovedToOtherVehicle": "Nömrə başqa avtomobildə qeydə alındı",
     "plateReplaced": "Avtomobilin nömrəsi dəyişdi",
     "plateRecorded": "Avtomobilin nömrəsi qeydə alındı",
@@ -40,7 +40,10 @@
     "workStarted": "Təmirə başlanıldı",
     "qualityPassed": "Keyfiyyət yoxlamasından keçdi",
     "handedOver": "Maşın təhvil verildi",
-    "mechanicAssigned": "Təmirçi təyin edildi"
+    "mechanicAssigned": "Usta təyin edildi",
+    "carLeftWorkshop": "Maşın emalatxanadan çıxdı",
+    "bayAssigned": "Maşın boksa qoyuldu",
+    "bayMoved": "Maşın başqa boksa keçirildi"
   },
   "auth": {
     "signInTitle": "Ofis girişi",
@@ -80,7 +83,7 @@
     "WAREHOUSEMAN": "Anbardar",
     "CASHIER": "Kassir",
     "BOOKKEEPER": "Mühasib",
-    "MECHANIC": "Təmirçi"
+    "MECHANIC": "Usta"
   },
   "board": {
     "title": "İş sifarişləri",
@@ -88,7 +91,7 @@
     "newCar": "Yeni maşın",
     "empty": "Boşdur",
     "waiting": "{hours} saatdır gözləyir",
-    "noMechanic": "Təmirçi yoxdur",
+    "noMechanic": "Usta yoxdur",
     "openCount": "{count} açıq iş",
     "summary": "Statuslar",
     "late": "24 saatdan çox gözləyir",
@@ -185,7 +188,7 @@
     "noClients": "Müştəri tapılmadı",
     "odometerPrevious": "Əvvəlki yürüş: {km} km",
     "odometerReasonHint": "Yürüş əvvəlkindən azdırsa, səbəbi yazın.",
-    "mechanicOptional": "Təmirçi (sonra da təyin etmək olar)",
+    "mechanicOptional": "Usta (sonra da təyin etmək olar)",
     "clientLine": "Müştəri: {name}",
     "plateLabel": {
       "CURRENT": "cari nömrə",
@@ -289,8 +292,8 @@
     "reasonMissingWhy": "Yürüşün az olma səbəbini yazın",
     "complaint": "Müştərinin şikayəti",
     "complaintHint": "Müştərinin və ya sürücünün öz sözləri ilə.",
-    "mechanic": "Təmirçi",
-    "mechanicHint": "Baxış və işlər bu təmirçinin adına yazılır. Sonra dəyişmək olar.",
+    "mechanic": "Usta",
+    "mechanicHint": "Baxış və işlər bu ustanın adına yazılır. Sonra dəyişmək olar.",
     "broughtBy": "Maşını gətirən",
     "saveOpen": "Saxla və iş sifarişi aç",
     "kindVoen": "{kind} · VÖEN <m>{voen}</m>"
@@ -299,7 +302,7 @@
     "title": "İş sifarişi {number}",
     "vehicle": "Maşın",
     "client": "Müştəri",
-    "mechanic": "Təmirçi",
+    "mechanic": "Usta",
     "complaints": "Şikayətlər",
     "inspection": "Baxış",
     "finding": "Aşkar edilən nasazlıq",
@@ -346,7 +349,7 @@
     "reprintReason": "Səbəb (itib, zədələnib)",
     "closed": "Bu iş sifarişi üzrə formen addımı qalmayıb.",
     "waitingPayment": "Ödəniş gözlənilir.",
-    "byMechanic": "Təmirçi: {name}",
+    "byMechanic": "Usta: {name}",
     "partLine": "{description} — {quantity} {unit}",
     "removedLine": "{part}: {disp}",
     "additionalLine": "{description} (təmir zamanı əlavə)",
@@ -371,11 +374,11 @@
     "correct": "Düzəliş et",
     "correctionReason": "Düzəlişin səbəbi",
     "corrects": "Düzəliş: {reason}",
-    "assignMechanic": "Təmirçini dəyiş",
+    "assignMechanic": "Ustanı dəyiş",
     "cancel": "İş sifarişini ləğv et",
     "cancelReason": "Səbəb (məcburi)",
     "cancelConfirm": "Ləğv et",
-    "mechanicOptional": "Təmirçi",
+    "mechanicOptional": "Usta",
     "cardTitle": "İş kartı",
     "inStatus": "Statusda {time}",
     "lockedNote": "Kilidli · dəyişiklik yalnız yeni versiya ilə",
@@ -383,18 +386,18 @@
     "openedBody": "Maşın qəbul edildi, iş nömrəsi verildi.",
     "printSticker": "QR stikeri çap et",
     "noFindingsTitle": "Hələ tapıntı yoxdur",
-    "noFindingsBody": "Baxışa başlayın. Hər tapıntıya təmirçi və ən azı bir foto və ya video lazımdır.",
+    "noFindingsBody": "Baxışa başlayın. Hər tapıntıya usta və ən azı bir foto və ya video lazımdır.",
     "complaint": "Müştərinin şikayəti",
     "findingsCount": "{n} tapıntı",
     "findingWho": "{mechanic} · yazan {by} · {at}",
     "correction": "Düzəliş · səbəb: {reason}",
     "worksParts": "İşlər və hissələr",
-    "serviceUstas": "Bu işi görən təmirçilər",
-    "changeUstas": "Təmirçiləri dəyiş",
-    "noUstas": "Təmirçi seçilməyib",
-    "ustasTitle": "İşi görən təmirçilər",
-    "ustasReason": "Səbəb (təmirçi çıxarılırsa)",
-    "ustasHint": "Bir neçə təmirçi seçmək olar. Aralarında bölgünü rəhbərlik təyin edir; təmirçilər dəyişəndə bölgü yenidən təyin olunmalıdır.",
+    "serviceUstas": "Bu işi görən ustalar",
+    "changeUstas": "Ustaları dəyiş",
+    "noUstas": "Usta seçilməyib",
+    "ustasTitle": "İşi görən ustalar",
+    "ustasReason": "Səbəb (usta çıxarılırsa)",
+    "ustasHint": "Bir neçə usta seçmək olar. Aralarında bölgünü rəhbərlik təyin edir; ustalar dəyişəndə bölgü yenidən təyin olunmalıdır.",
     "noWorks": "Hələ iş və hissə tələbi yoxdur",
     "partState": {
       "NEW": "Tələb",
@@ -455,7 +458,7 @@
       "client": "Müştəri",
       "contract": "Müqavilə",
       "driver": "Sürücü",
-      "mechanic": "Təmirçi",
+      "mechanic": "Usta",
       "intakeKm": "Qəbulda yürüş",
       "receivedBy": "Qəbul edən"
     },
@@ -540,7 +543,7 @@
     "invalidInput": "Məlumat düzgün daxil edilməyib. Yoxlayıb yenidən göndərin.",
     "photosReused": "Qəbul şəkilləri bu qəbul üçün indi çəkilməlidir. Şəkilləri yenidən çəkin.",
     "reasonRequired": "Səbəbi yazın.",
-    "chooseMechanic": "Təmirçini seçin.",
+    "chooseMechanic": "Ustanı seçin.",
     "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz.",
     "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz."
   },
@@ -572,10 +575,17 @@
       "daysHours": "{d} gün {h} saat"
     },
     "kmUnit": "km",
-    "times": "×{n}"
+    "times": "×{n}",
+    "durationShort": {
+      "min": "{m} dəq",
+      "hours": "{h} s",
+      "hoursMin": "{h} s {m} dəq",
+      "days": "{d} gün",
+      "daysHours": "{d} g {h} s"
+    }
   },
   "pay": {
-    "title": "Təmirçilər və ödəniş",
+    "title": "Ustalar və ödəniş",
     "splitTitle": "İşlərin bölgüsü",
     "prevMonth": "Əvvəlki ay",
     "nextMonth": "Növbəti ay",
@@ -607,12 +617,12 @@
     "effectiveFrom": "Qüvvəyə minir",
     "schemeHint": "Faiz işin ƏDV-siz, endirimdən sonrakı qiymətindən hesablanır. Yeni qayda bu aydan əvvələ yazıla bilməz.",
     "history": "Bütün qaydalar",
-    "splitHint": "Hər təmirçinin payını faizlə yazın, cəmi 100 olmalıdır. Bölgü təyin edilənədək iş bərabər bölünür.",
+    "splitHint": "Hər ustanın payını faizlə yazın, cəmi 100 olmalıdır. Bölgü təyin edilənədək iş bərabər bölünür.",
     "splitSet": "Bölgü təyin edilib",
     "splitPending": "Bölgü təyin edilməyib",
     "shareOf": "{name}: payı (%)",
     "equal": "Bərabər böl",
-    "noSplits": "Bir neçə təmirçinin işlədiyi iş yoxdur.",
+    "noSplits": "Bir neçə ustanın işlədiyi iş yoxdur.",
     "monthTitle": "{month} {year}",
     "months": {
       "m01": "Yanvar",
@@ -627,6 +637,212 @@
       "m10": "Oktyabr",
       "m11": "Noyabr",
       "m12": "Dekabr"
+    }
+  },
+  "panel": {
+    "title": "İş sifarişləri",
+    "nav": {
+      "label": "Bölmələr",
+      "board": "İş sifarişləri",
+      "ustas": "Ustalar",
+      "clients": "Müştərilər",
+      "vehicles": "Avtomobillər",
+      "history": "Tarixçə",
+      "collapse": "Menyunu yığ",
+      "expand": "Menyunu aç"
+    },
+    "search": "VIN, dövlət nömrəsi və ya sifariş №",
+    "searchLabel": "Maşını axtar",
+    "searchNone": "Lövhədə tapılmadı.",
+    "searchHistory": "Tarixçədə axtar",
+    "clearSearch": "Axtarışı təmizlə",
+    "view": {
+      "label": "Görünüş",
+      "board": "Lövhə",
+      "bays": "Boks xəritəsi"
+    },
+    "receive": "Maşın qəbul et",
+    "filters": {
+      "label": "Süzgəc",
+      "all": "Hamısı",
+      "clientApproval": "Müştəri təsdiqi",
+      "waitingParts": "Hissə gözlənilir",
+      "atWarehouse": "Anbarda",
+      "noUsta": "Usta yoxdur",
+      "late": "Gecikən"
+    },
+    "flags": {
+      "noFinding": "Tapıntı gözlənilir",
+      "atWarehouse": "Anbarda",
+      "clientApproval": "Müştəri təsdiqi",
+      "waitingParts": "Hissə gözlənilir",
+      "noUsta": "Usta yoxdur",
+      "held": "Rəhbərlik",
+      "awaitingPayment": "Ödəniş gözlənilir",
+      "late": "Gecikir",
+      "checked": "Yoxlanılıb"
+    },
+    "moves": {
+      "sendToWarehouse": "Anbara göndər",
+      "startWork": "Təmirə başla",
+      "waitForParts": "Hissə gözlənilir",
+      "qualityCheck": "Hazır kimi qeyd et",
+      "handOver": "Təhvil ver",
+      "backToRepair": "Təmirə qaytar",
+      "addFinding": "Tapıntı əlavə et"
+    },
+    "wait": {
+      "warehouse": "Anbar qiymətləndirir",
+      "client": "Müştərinin təsdiqi gözlənilir",
+      "parts": "Hissələr gözlənilir",
+      "payment": "Ödəniş gözlənilir",
+      "closed": "İş bağlanıb"
+    },
+    "waitSub": {
+      "warehouse": "Anbardar Qüsur aktını hazırlayır.",
+      "client": "Qüsur aktı müştəriyə göndərilib; təsdiqi rəhbərlik qeyd edir.",
+      "parts": "Hissələr gələndə təmirə başlayın.",
+      "payment": "Maşın təhvil verilib; ödənişi kassa qeyd edir.",
+      "closed": "Bu iş üzrə heç nə tələb olunmur."
+    },
+    "column": {
+      "closedToday": "Bu gün bağlanıb",
+      "open": "{step} sütununu aç",
+      "close": "{step} sütununu yığ",
+      "empty": "Maşın yoxdur",
+      "dropHere": "Bura burax"
+    },
+    "card": {
+      "label": "{plate}, {vehicle}, {step}, {time}",
+      "noPlate": "Nömrəsiz",
+      "noUsta": "Usta yoxdur",
+      "bay": "Boks {code}",
+      "vinTail": "…{tail}"
+    },
+    "detail": {
+      "label": "Maşının məlumatı",
+      "close": "Bağla",
+      "copyVin": "VIN-i kopyala",
+      "copied": "Kopyalandı",
+      "client": "Müştəri",
+      "call": "{phone} nömrəsinə zəng et",
+      "usta": "Usta",
+      "reassign": "Dəyiş",
+      "chooseUsta": "Ustanı seçin",
+      "bay": "Boks",
+      "noBay": "Boksda deyil",
+      "setBay": "Boksa qoy",
+      "releaseBay": "Boksdan çıxar",
+      "complaint": "Şikayət",
+      "findings": "Tapıntılar",
+      "noFindings": "Hələ tapıntı yoxdur.",
+      "services": "İşlər",
+      "parts": "Hissələr",
+      "noParts": "Hissə istənməyib.",
+      "photos": "Fotolar",
+      "frontPhoto": "Maşının qəbulda çəkilmiş ön fotosu",
+      "findingPhoto": "Tapıntının fotosu",
+      "lastChange": "Son dəyişiklik: {who}, {at}",
+      "more": "Digər əməllər",
+      "fullCard": "Tam iş kartı",
+      "removedPart": "Köhnə hissə",
+      "reprint": "Stikeri yenidən çap et",
+      "cancelJob": "İşi ləğv et",
+      "stepper": "Addımlar",
+      "stepAt": "{step}: {at}",
+      "km": "{km} km",
+      "printSticker": "QR stikeri çap et",
+      "newJob": "{number} açıldı.",
+      "loading": "Yüklənir",
+      "stickerHint": "Stikeri çap edib maşına yapışdırın.",
+      "nowLine": "{step} · {time}",
+      "eventLine": "{at} · {by}",
+      "morePhotos": "+{n}",
+      "bayLine": "{code} · {name}",
+      "alsoOn": "İşlərdə həmçinin: {names}"
+    },
+    "reason": {
+      "title": {
+        "waitForParts": "Hansı hissə çatmır?",
+        "backToRepair": "Niyə təmirə qaytarılır?",
+        "releaseBay": "Niyə boksdan çıxarılır?"
+      },
+      "label": "Səbəb",
+      "hint": "Qısa yazın: kim və ya nə gözlənilir.",
+      "confirm": "Təsdiq et",
+      "back": "Geri"
+    },
+    "states": {
+      "emptyBoard": "Emalatxanada maşın yoxdur",
+      "emptyBoardSub": "Gələn maşını qəbul edin; kartı burada görünəcək.",
+      "offline": "Bağlantı yoxdur. Lövhə son vəziyyəti göstərir; dəyişikliklər bağlantı bərpa olunanda mümkündür.",
+      "failed": "{plate}: dəyişiklik alınmadı. {why}",
+      "retry": "Yenidən cəhd et",
+      "dismiss": "Bağla",
+      "moved": "{plate} {step} sütununa keçdi",
+      "updated": "Lövhə yeniləndi",
+      "noMatch": "Bu süzgəcə uyğun maşın yoxdur.",
+      "showAll": "Hamısını göstər"
+    },
+    "why": {
+      "notPermitted": "Bu addım sizin rolunuz üçün deyil.",
+      "reasonRequired": "Səbəb yazın.",
+      "conditionsMissing": "Şərtlər yerinə yetirilməyib (məsələn, bütün hissələr anbarda həll olunmayıb).",
+      "generic": "Yenidən cəhd edin.",
+      "offline": "Bağlantı yoxdur.",
+      "signedOut": "Yenidən daxil olun."
+    },
+    "bays": {
+      "free": "Boş",
+      "noBays": "Boks xəritəsi hələ qurulmayıb",
+      "noBaysSub": "Bokslar və liftlər rəhbərlik tərəfindən əlavə olunur. Hələlik maşınlar lövhədə görünür.",
+      "waiting": "Boksda olmayan maşınlar",
+      "lift": "Lift",
+      "bay": "Boks",
+      "label": "{name}: {state}"
+    },
+    "ustas": {
+      "title": "Ustalar",
+      "free": "Boşdur",
+      "jobs": "{n, plural, one {# iş} other {# iş}}",
+      "none": "Usta yoxdur."
+    },
+    "lists": {
+      "clients": "Müştərilər",
+      "vehicles": "Avtomobillər",
+      "history": "Tarixçə",
+      "search": "Axtar",
+      "name": "Ad",
+      "phone": "Telefon",
+      "voen": "VÖEN",
+      "visits": "Gəliş",
+      "lastVisit": "Son gəliş",
+      "vin": "VIN",
+      "plate": "Nömrə",
+      "vehicle": "Maşın",
+      "client": "Müştəri",
+      "job": "Sifariş",
+      "status": "Vəziyyət",
+      "date": "Tarix",
+      "open": "Açıq iş",
+      "none": "Heç nə tapılmadı.",
+      "kind": {
+        "FIZIKI": "Fiziki şəxs",
+        "HUQUQI": "Hüquqi şəxs"
+      }
+    },
+    "dev": {
+      "label": "Test məlumatı",
+      "real": "Real",
+      "worst": "Ən pis hal",
+      "empty": "Boş"
+    },
+    "refuse": {
+      "needFinding": "Əvvəlcə tapıntı əlavə edin",
+      "warehouse": "Qüsur aktını anbar göndərir",
+      "approval": "Təsdiqi rəhbərlik qeyd edir",
+      "payment": "İş ödənişlə bağlanır",
+      "order": "Bu keçid mümkün deyil"
     }
   }
 }

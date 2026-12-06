@@ -59,3 +59,12 @@ export function durationParts(minutes: number): {
   const h = Math.floor((m % 1440) / 60);
   return h ? { key: "daysHours", values: { d, h } } : { key: "days", values: { d } };
 }
+
+/** "Rəşad Məmmədov" → "RM"; one word → its first letter; by grapheme, for ə, ş, ç. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = (w: string) => Array.from(w)[0] ?? "";
+  if (words.length === 0) return "?";
+  if (words.length === 1) return first(words[0]!).toLocaleUpperCase("az");
+  return (first(words[0]!) + first(words[words.length - 1]!)).toLocaleUpperCase("az");
+}
