@@ -56,6 +56,16 @@ export default async function HomePage() {
             <Icon name="board" />
             {t("openBoard")}
           </Link>
+          {canRegister && (
+            <div className="btn-row">
+              <Link href="/idare/ustalar" className="btn outline">
+                {t("payLink")}
+              </Link>
+              <Link href="/idare/bolgu" className="btn outline">
+                {t("splitLink")}
+              </Link>
+            </div>
+          )}
           {alerts.length > 0 && (
             <section className="panel tight">
               <span className="panel-head">

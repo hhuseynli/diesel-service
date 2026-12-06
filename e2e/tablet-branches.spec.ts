@@ -8,7 +8,7 @@ import { jobOrders } from "../db/schema";
 import { withActor } from "../lib/audit";
 import { moveJob } from "../lib/jobs";
 import az from "../messages/az.json" with { type: "json" };
-import { IDLE_SECONDS, MANAGER, MECHANIC_2, WAREHOUSE } from "./fixtures";
+import { IDLE_SECONDS, MANAGER, MECHANIC, MECHANIC_2, WAREHOUSE } from "./fixtures";
 import { db, idleSeconds, photo, signedInTablet, tablet, userId } from "./tablet-kit";
 
 let page: Page;
@@ -138,6 +138,34 @@ test("after inspection: no cancel for the formen, a correction with a reason, a 
   await page.getByText(MECHANIC_2.name, { exact: true }).click();
   await t.button(az.job.assign).click();
   await expect(page.locator(".kv")).toContainText(MECHANIC_2.name);
+});
+
+test("a service done by two mechanics; one taken off with a reason (plan 04b)", async () => {
+  await page.goto(`/is/${secondJob}`);
+  await t.link(az.job.extraFinding).click();
+  await page.getByLabel(az.job.what).fill("Kabina pilləkəni qırılıb");
+  await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("cab"));
+  await page.getByLabel(az.job.service).fill("Pilləkənin qaynağı");
+  // The job's mechanic (MECHANIC_2 since the last test) is ticked; the other one joins.
+  const ustas = page.getByRole("group", { name: az.job.serviceUstas });
+  await ustas.getByText(MECHANIC.name, { exact: true }).click();
+  await t.button(az.ui.save).click();
+  const service = page.getByTestId("services").getByRole("listitem").filter({
+    hasText: "Pilləkənin qaynağı",
+  });
+  await expect(service.getByTestId("service-ustas")).toHaveText(
+    `${MECHANIC.name}, ${MECHANIC_2.name}`,
+  );
+
+  await service.getByRole("link", { name: az.job.changeUstas }).click();
+  await page.getByText(MECHANIC.name, { exact: true }).click();
+  await t.button(az.ui.save).click();
+  await expect(t.main().getByRole("alert")).toHaveText(az.errors.reasonRequired);
+  // The screen comes back as saved: both ticked again.
+  await page.getByText(MECHANIC.name, { exact: true }).click();
+  await page.getByLabel(az.job.ustasReason).fill("Başqa maşına keçdi");
+  await t.button(az.ui.save).click();
+  await expect(service.getByTestId("service-ustas")).toHaveText(MECHANIC_2.name);
 });
 
 test("at the VIN check: a changed plate is kept as history, and a reprinted sticker warns", async () => {

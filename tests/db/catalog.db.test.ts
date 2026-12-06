@@ -62,12 +62,14 @@ describe("catalog", () => {
       "job_orders",
       "job_status_events",
       "login_attempts",
+      "mechanic_pay_schemes",
       "odometer_readings",
       "parts_requests",
       "planned_services",
       "qr_stickers",
       "quality_checks",
       "removed_parts",
+      "service_mechanics",
       "sessions",
       "settings",
       "tablet_devices",
@@ -96,6 +98,7 @@ describe("catalog", () => {
     expect(await appHas("settings", "UPDATE")).toBe(false);
     expect(await appHas("login_attempts", "UPDATE")).toBe(false);
     expect(await appHas("approvals", "UPDATE")).toBe(true);
+    expect(await appHas("mechanic_pay_schemes", "UPDATE")).toBe(false);
     const { rows } = await t.migratorPool.query(
       `SELECT table_name, column_name FROM information_schema.column_privileges
         WHERE grantee = 'diesel_app' AND privilege_type = 'UPDATE'
@@ -156,6 +159,16 @@ describe("catalog", () => {
     expect(await triggersOf("tablet_devices")).toContain("tablet_devices_guard");
     expect(await triggersOf("login_attempts")).toEqual(
       expect.arrayContaining(["login_attempts_guard", "forbid_update"]),
+    );
+    expect(await triggersOf("service_mechanics")).toEqual(
+      expect.arrayContaining([
+        "service_mechanics_guard",
+        "service_split_complete",
+        "mechanic_is_mechanic",
+      ]),
+    );
+    expect(await triggersOf("mechanic_pay_schemes")).toEqual(
+      expect.arrayContaining(["mechanic_pay_schemes_guard", "forbid_update"]),
     );
   });
 

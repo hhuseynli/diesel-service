@@ -21,6 +21,7 @@ import { registerTablet, setPin, signInWithPin } from "@/lib/auth";
 import { annulDocument, createNewVersion, submitDocument } from "@/lib/documents";
 import { addFinding, addPartsRequest, addPlannedService, recordRemovedPart } from "@/lib/intake";
 import { openJob } from "@/lib/jobs";
+import { setPayScheme } from "@/lib/payroll";
 import { createVehicle } from "@/lib/vehicles";
 import { approveForTest, createUser } from "./fixtures";
 import { draft, submitted, TWO_LINES } from "./documents-fixtures";
@@ -83,7 +84,19 @@ beforeAll(async () => {
       description: "Əyləc diskləri yeyilib",
       attachmentIds: [await fakeAttachment(tx)],
     });
-    await addPlannedService(tx, job.id, { description: "Əyləc disklərinin dəyişdirilməsi" });
+    await addPlannedService(tx, job.id, {
+      description: "Əyləc disklərinin dəyişdirilməsi",
+      mechanicIds: [mechanic],
+    });
+    // Pay (plan 04b): the creator holds MANAGEMENT, so may set it.
+    const { rows } = await tx.execute<{ d: string }>(
+      sql`SELECT date_trunc('month', baku_date())::date::text AS d`,
+    );
+    await setPayScheme(tx, mechanic, {
+      kind: "COMMISSION",
+      commissionRate: "15",
+      effectiveFrom: rows[0]!.d,
+    });
     const part = await addPartsRequest(tx, job.id, { description: "Əyləc diski", quantity: "2" });
     await withReason(tx, "lazım deyil", () =>
       tx.update(partsRequests).set({ status: "CANCELLED" }).where(eq(partsRequests.id, part)),

@@ -225,6 +225,34 @@
       "when": 1795414188933,
       "tag": "0031_intake_review_second",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795886328525,
+      "tag": "0032_service_mechanics_pay",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795886403614,
+      "tag": "0033_service_mechanics_pay_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795886637069,
+      "tag": "0034_actor_manages_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795887637923,
+      "tag": "0035_service_mechanics_review",
+      "breakpoints": true
     }
   ]
 }

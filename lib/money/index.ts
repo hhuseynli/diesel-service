@@ -79,6 +79,13 @@ export class Rate {
   toDb(): string {
     return toDecimalString(this.hundredths, RATE_SCALE);
   }
+
+  /** Display form without trailing zeros: "15", "33,33" (azerbaijani-ui skill). */
+  formatAz(): string {
+    const [whole, fraction] = this.toDb().split(".") as [string, string];
+    const trimmed = fraction.replace(/0+$/, "");
+    return `${whole}${trimmed ? `,${trimmed}` : ""}`;
+  }
 }
 
 export class Money {
@@ -123,6 +130,24 @@ export class Money {
   /** This amount times a percentage, rounded half up to the qəpik. */
   mulRate(rate: Rate): Money {
     return new Money(divRound(this.qepik * rate.hundredths, 100n * 10n ** BigInt(RATE_SCALE)));
+  }
+
+  /**
+   * This amount times several percentages, divided by `divideBy`, rounded half up to the
+   * qəpik once: a commission is price × share × rate (plan 04b, U4), and an equal split
+   * divides by the number of ustas.
+   */
+  mulRates(rates: Rate[], divideBy = 1): Money {
+    if (!Number.isSafeInteger(divideBy) || divideBy < 1) {
+      throw new RangeError(`Cannot divide an amount by ${divideBy}`);
+    }
+    let numerator = this.qepik;
+    let denominator = BigInt(divideBy);
+    for (const rate of rates) {
+      numerator *= rate.hundredths;
+      denominator *= 100n * 10n ** BigInt(RATE_SCALE);
+    }
+    return new Money(divRound(numerator, denominator));
   }
 
   compare(other: Money): -1 | 0 | 1 {
