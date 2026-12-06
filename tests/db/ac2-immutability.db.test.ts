@@ -8,6 +8,7 @@ import {
   documentLines,
   documents,
   partsRequests,
+  vehicleModelImages,
   vinDecodes,
   workshopBays,
 } from "@/db/schema";
@@ -113,6 +114,10 @@ beforeAll(async () => {
       .values({ code: "L1", name: "Lift 1", kind: "LIFT", col: 1, row: 1 })
       .returning({ id: workshopBays.id });
     await assignBay(tx, job.id, lift!.id);
+    // A model picture (plan 04e), set by management.
+    await tx
+      .insert(vehicleModelImages)
+      .values({ make: "Mercedes-Benz", model: "Actros", attachmentId: await fakeAttachment(tx) });
   });
   await withActor(t.db, { userId: creator }, async (tx) =>
     recordRemovedPart(tx, job.id, {

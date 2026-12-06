@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, type IconName } from "@/app/_ui/Icon";
+import { VehicleImage } from "@/app/_ui/VehicleImage";
 import { durationParts, formatDayTime } from "@/lib/format";
 import type { Bay, JobPanel, PanelCard } from "@/lib/intake/panel";
 import { formenMoves, primaryAction, STEP_OF, STEPS, type Move, type Step } from "@/lib/jobs/board";
@@ -220,13 +221,19 @@ export function Detail({
             {copied ? t("detail.copied") : ""}
           </span>
         </div>
-        {detail?.frontPhotoId && (
+        {/* The intake photo always wins; without one, the vehicle's picture (plan 04e, V3).
+            A neutral box until the panel's data says which, so neither flashes. */}
+        {!detail ? (
+          <span className="vimg vimg-panel pd-photo-wait" aria-hidden="true" />
+        ) : detail.frontPhotoId ? (
           // eslint-disable-next-line @next/next/no-img-element -- served by /fayl
           <img
             className="pd-photo"
             src={photoSrc(detail.frontPhotoId)}
             alt={t("detail.frontPhoto")}
           />
+        ) : (
+          <VehicleImage make={card.make} model={card.model} year={card.year} size="panel" />
         )}
       </header>
 

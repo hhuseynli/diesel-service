@@ -242,15 +242,22 @@ export const qrStickers = pgTable(
   ],
 );
 
-/** Decoder responses, kept so a VIN is never decoded (paid for) twice (R19). */
-export const vinDecodes = pgTable("vin_decodes", {
-  id: id(),
-  vin: text("vin").notNull(),
-  provider: text("provider").notNull(),
-  rawResponse: jsonb("raw_response").notNull(),
-  createdAt: createdAt(),
-  createdBy: createdBy(),
-});
+/**
+ * Decoder responses, kept so a VIN is never decoded (paid for) twice (R19): one answer per
+ * VIN and provider (plan 04e, V1).
+ */
+export const vinDecodes = pgTable(
+  "vin_decodes",
+  {
+    id: id(),
+    vin: text("vin").notNull(),
+    provider: text("provider").notNull(),
+    rawResponse: jsonb("raw_response").notNull(),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+  },
+  (t) => [uniqueIndex("vin_decodes_one_per_provider").on(t.vin, t.provider)],
+);
 
 /** Quality check before HAZIR (spec 01, 3.7; plan 04, B10). */
 export const qualityChecks = pgTable("quality_checks", {

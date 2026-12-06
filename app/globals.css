@@ -2720,8 +2720,8 @@ a.result:hover {
   position: relative;
   display: grid;
   flex: none;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: "plate vehicle time" "meta meta meta";
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "pic plate vehicle time" "meta meta meta meta";
   align-items: center;
   gap: 4px 8px;
   width: 100%;
@@ -2752,8 +2752,8 @@ a.result:hover {
   /* The plate keeps the first line to itself; the timer, with whom the car waits on, sits
      beside the vehicle, which gives way first (plan 04d, D4). */
   .pcard {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "plate plate" "vehicle time" "meta meta";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "pic plate plate" "vehicle vehicle time" "meta meta meta";
   }
 }
 
@@ -2838,6 +2838,12 @@ button.pcard:active:not(:disabled) {
   height: 8px;
   border-radius: 50%;
   background: var(--blue);
+}
+
+/* The vehicle's picture before the plate (plan 04e, V3); make and model stay in the
+   card's accessible name. */
+.pc-pic {
+  grid-area: pic;
 }
 
 .pc-plate {
@@ -3181,7 +3187,8 @@ button.pcard:active:not(:disabled) {
   justify-self: end;
 }
 
-.pd-photo {
+.pd-photo,
+.pd-head .vimg {
   grid-area: photo;
   width: 96px;
   height: 72px;
@@ -3708,12 +3715,13 @@ button.pcard:active:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
-.pbay-vehicle {
-  overflow: hidden;
-  color: var(--ink-2);
-  font-size: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* The plate with the vehicle's picture beside it (plan 04e, V3). */
+.pbay-car {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 
 .pbay-usta {
@@ -4648,4 +4656,111 @@ html[data-offline-held] .pbanner {
   .pd-body-wrap::after {
     transition: none;
   }
+}
+
+/* A vehicle's picture (plan 04e, V2): a fixed box, neutral while it loads, the picture
+   fitted inside it whole; the icon when there is none. */
+.vimg {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--gray);
+  color: var(--ink-2);
+}
+
+.vimg img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.vimg[data-state="image"] {
+  background: var(--surface);
+}
+
+.vimg[data-state="loading"] img {
+  opacity: 0;
+}
+
+.vimg-panel {
+  margin-right: 8px;
+  border-radius: 8px;
+}
+
+.pd-photo-wait {
+  width: 96px;
+  height: 72px;
+}
+
+.vimg-hero {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: var(--photo-bg);
+  color: var(--field);
+}
+
+.vimg-hero[data-state="image"] {
+  background: var(--surface);
+}
+
+.vimg-hero img {
+  padding: 24px 24px 56px;
+}
+
+/* Model pictures on the office screen (plan 04e, V2). */
+.model-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.model-row:first-child {
+  border-top: none;
+}
+
+.model-thumb {
+  width: 120px;
+  height: 80px;
+  border-radius: 8px;
+  background: var(--gray);
+  object-fit: contain;
+}
+
+.model-row form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.model-row input[type="file"] {
+  max-width: 260px;
+  font-size: 14px;
+}
+
+.label-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
 }

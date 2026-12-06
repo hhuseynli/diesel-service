@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@/app/_ui/Icon";
+import { VehicleImage } from "@/app/_ui/VehicleImage";
 import { ARROWS, nextCell, type Cell } from "@/lib/drag";
 import { durationParts, initials } from "@/lib/format";
 import { LANE_OF } from "@/lib/jobs/board";
@@ -449,19 +450,23 @@ export function BayMap({
           name: `${bay.code} ${bay.name}, ${kind}`,
           state: [
             v.card.plate ?? t("card.noPlate"),
+            // The picture stands for the make and model on the tile (plan 04e, V3).
+            [v.card.make, v.card.model].filter(Boolean).join(" "),
             ts(status),
             v.card.mechanic ?? t("card.noUsta"),
             time,
-          ].join(", "),
+          ]
+            .filter(Boolean)
+            .join(", "),
         })}
       >
         <span className="pbay-head">
           <span className="pbay-code">{bay.code}</span>
           <span className="pbay-step">{ts(status)}</span>
         </span>
-        <span className="pbay-plate">{v.card.plate ?? t("card.noPlate")}</span>
-        <span className="pbay-vehicle">
-          {[v.card.make, v.card.model].filter(Boolean).join(" ")}
+        <span className="pbay-car">
+          <span className="pbay-plate">{v.card.plate ?? t("card.noPlate")}</span>
+          <VehicleImage make={v.card.make} model={v.card.model} year={v.card.year} size="tile" />
         </span>
         <span className="pbay-foot">
           {v.card.mechanic && (

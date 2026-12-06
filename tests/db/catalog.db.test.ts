@@ -76,6 +76,7 @@ describe("catalog", () => {
       "tablet_devices",
       "user_roles",
       "users",
+      "vehicle_model_images",
       "vehicle_plates",
       "vehicles",
       "vin_decodes",
@@ -175,6 +176,7 @@ describe("catalog", () => {
     expect(await triggersOf("workshop_bays")).toContain("workshop_bays_guard");
     expect(await triggersOf("bay_assignments")).toContain("bay_assignments_guard");
     expect(await triggersOf("job_orders")).toContain("job_leaves_bay");
+    expect(await triggersOf("vehicle_model_images")).toContain("vehicle_model_images_guard");
   });
 
   it("every SECURITY DEFINER function pins its search_path", async () => {

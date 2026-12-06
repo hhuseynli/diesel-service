@@ -13,7 +13,8 @@
     "odometerLower": "{number} · {vin}: {km} km, əvvəlkindən az. Səbəb: {reason}",
     "odometerHigh": "{number} · {vin}: {km} km, gündəlik normadan çox",
     "payLink": "Ustalar və ödəniş",
-    "splitLink": "İşlərin bölgüsü"
+    "splitLink": "İşlərin bölgüsü",
+    "imagesLink": "Model şəkilləri"
   },
   "audit": {
     "serviceMechanicsChanged": "İşi görən ustalar dəyişdi",
@@ -47,7 +48,9 @@
     "baySwapped": "İki maşın boksların yerini dəyişdi",
     "bayInUse": "Boks istifadəyə qaytarıldı",
     "bayOutOfUse": "Boks istifadədən çıxarıldı",
-    "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi"
+    "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi",
+    "modelImageReplaced": "Model şəkli yenisi ilə əvəz olundu",
+    "modelImageRetired": "Model şəkli götürüldü"
   },
   "auth": {
     "signInTitle": "Ofis girişi",
@@ -252,6 +255,25 @@
     "reprint": "Stikeri yenidən çap et",
     "decoderOffTitle": "VIN avtomatik oxunmur",
     "decoderOffBody": "Sahələri maşının sənədindən əl ilə doldurun.",
+    "decodedTitle": "VIN-dən oxundu",
+    "decodedBody": "Sahələri maşının sənədi ilə yoxlayın, səhv olanı düzəldin.",
+    "fromVin": "VIN-dən",
+    "litres": "{value} l",
+    "axles": "{n} ox",
+    "fuel": {
+      "DIESEL": "dizel",
+      "PETROL": "benzin",
+      "ELECTRIC": "elektrik",
+      "HYBRID": "hibrid",
+      "GAS": "qaz"
+    },
+    "body": {
+      "TRUCK": "Yük maşını",
+      "BUS": "Avtobus",
+      "VAN": "Furqon",
+      "PICKUP": "Pikap",
+      "CAR": "Minik avtomobili"
+    },
     "plateNoneHint": "Nömrə yoxdursa boş saxlayın",
     "stickerTitle": "QR stiker",
     "stickerBody": "Yeni maşına stiker yapışdırın. Növbəti dəfə maşın bir skanla tapılacaq. Stiker iş sifarişi açılanda çap olunur.",
@@ -1046,5 +1068,34 @@
     "number": "Rəqəm yazın.",
     "range": "Rəqəm icazə verilən həddən kənardadır.",
     "format": "Dəyər düzgün yazılmayıb."
+  },
+  "images": {
+    "title": "Model şəkilləri",
+    "hintTitle": "Kartlarda maşının şəkli",
+    "hint": "Şəkil lövhədəki kartlarda, maşının panelində, boks xəritəsində və qəbulda göstərilir. Yük maşınları üçün yeganə mənbə budur: öz şəklinizi yükləyin. Şəkli olmayan minik maşınlarına xarici şəkil, o da yoxdursa marka loqosu və ya nişan göstərilir.",
+    "newTitle": "Yeni şəkil",
+    "make": "Marka",
+    "model": "Model",
+    "modelHint": "“Actros” yazsanız, “Actros 1845” kimi bütün modellərə aiddir.",
+    "yearFrom": "İldən",
+    "yearTo": "İlədək",
+    "yearsHint": "Boş saxlasanız, bütün illərə aiddir.",
+    "photo": "Şəkil (JPEG, PNG və ya WebP)",
+    "upload": "Yüklə",
+    "replace": "Dəyiş",
+    "retire": "Götür",
+    "missingTitle": "Şəkli olmayan modellər",
+    "missingNone": "Qeydiyyatdakı bütün modellərin şəkli var.",
+    "activeTitle": "Yüklənmiş şəkillər",
+    "activeNone": "Hələ şəkil yüklənməyib.",
+    "allYears": "Bütün illər",
+    "years": "{from}–{to}",
+    "fromYear": "{from}-dən",
+    "toYear": "{to}-dək",
+    "vehicles": "{n} maşın",
+    "yearsAndVehicles": "{years} · {n} maşın",
+    "uploadedBy": "{by} · {date}",
+    "saved": "Şəkil saxlanıldı.",
+    "retired": "Şəkil götürüldü."
   }
 }

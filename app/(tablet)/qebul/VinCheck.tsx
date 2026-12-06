@@ -6,6 +6,7 @@ import { Notice } from "@/app/_ui/Notice";
 import { Plate } from "@/app/_ui/Plate";
 import { StepBar } from "@/app/_ui/StepBar";
 import { TabletBar } from "@/app/_ui/TabletBar";
+import { VehicleImage } from "@/app/_ui/VehicleImage";
 import { getDb } from "@/lib/db/client";
 import { formatDate } from "@/lib/format";
 import { lastVisit, type VehicleSummary } from "@/lib/intake/queries";
@@ -14,9 +15,9 @@ import { changePlateAction } from "../actions";
 import { href, type Params } from "./params";
 
 /**
- * 2.2 VIN yoxlaması: the car's photo from its last visit beside its VIN, the last six
- * characters marked; the formen checks them on the car (spec 01, 3.2; R8). A car still in
- * the workshop leads to its open job once matched.
+ * 2.2 VIN yoxlaması ("Bu maşındır?"): the car's photo from its last visit (else its model's
+ * picture) beside its VIN, the last six characters marked; the formen checks them on the
+ * car (spec 01, 3.2; R8). A car still in the workshop leads to its open job once matched.
  */
 export async function VinCheck({ params, vehicle }: { params: Params; vehicle: VehicleSummary }) {
   const t = await getTranslations("intake");
@@ -40,7 +41,13 @@ export async function VinCheck({ params, vehicle }: { params: Params; vehicle: V
                 alt={t("lastPhotoTag", { date: formatDate(last.at) })}
               />
             ) : (
-              <Icon name="image" size={44} stroke={1.6} />
+              // No photo from a visit yet: the model's picture, its logo or an icon (plan 04e, V3).
+              <VehicleImage
+                make={vehicle.make}
+                model={vehicle.model}
+                year={vehicle.year}
+                size="hero"
+              />
             )}
             <span className="photo-tag">
               {last?.frontPhotoId

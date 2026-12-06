@@ -44,7 +44,10 @@ import {
 } from "@/lib/intake";
 import { cancelJob, ContractDecisionRequiredError, OpenJobExistsError } from "@/lib/jobs";
 import { PermissionError, requirePermission } from "@/lib/permissions";
+import { getDb } from "@/lib/db/client";
 import { createVehicle, isValidVin, normalizeVin, recordPlate } from "@/lib/vehicles";
+import { decoderChain, decodeSource } from "@/lib/vehicles/decode";
+import { decodedVehicle, decodeVin, storeDecode } from "@/lib/vehicles/decodes";
 import { receiveOntoBay } from "@/lib/workshop";
 
 // Server actions for the formen's tablet (spec 01; plan 04). Each runs as the signed-in
@@ -170,23 +173,53 @@ export async function identifyByVin(form: FormData) {
   const [v] = await act("/qebul", (tx) =>
     tx.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.vin, vin)),
   );
+  if (!v) await decodeNewVin(vin);
   redirect(v ? `/qebul?v=${v.id}` : `/qebul?nv=${vin}`);
+}
+
+/**
+ * A VIN not on record goes down the decoder chain before the new-vehicle form opens (plan
+ * 04e, V1): each answer is kept once in `vin_decodes`, in a short transaction of its own,
+ * and the form reads them from there. A provider that fails or takes over 3 s is skipped;
+ * with none, the form is typed by hand as before. Nothing about a key or a URL is logged.
+ */
+async function decodeNewVin(vin: string): Promise<void> {
+  try {
+    await decodeVin(
+      getDb(),
+      vin,
+      decoderChain(vin),
+      (provider, raw) => withSessionActor((tx) => storeDecode(tx, vin, provider, raw)),
+      {
+        onError: (provider, e) =>
+          console.warn(`VIN decode: ${provider} gave no answer (${(e as Error)?.name ?? "?"})`),
+      },
+    );
+  } catch (e) {
+    unstable_rethrow(e);
+    console.warn(`VIN decode failed (${(e as Error)?.name ?? "?"})`);
+  }
 }
 
 export async function createVehicleAction(form: FormData) {
   const vin = normalizeVin(text(form, "vin"));
   const plate = text(form, "plate");
-  const { id, conflicts } = await act(`/qebul?nv=${encodeURIComponent(vin)}`, (tx) =>
-    createVehicle(tx, {
-      vin,
+  const { id, conflicts } = await act(`/qebul?nv=${encodeURIComponent(vin)}`, async (tx) => {
+    const details = {
       make: text(form, "make") || undefined,
       model: text(form, "model") || undefined,
       year: Number(text(form, "year")) || undefined,
+    };
+    // The providers whose prefill the formen kept, "+MANUAL" if he changed any (plan 04e).
+    const decoded = isValidVin(vin) ? await decodedVehicle(tx, vin, decoderChain(vin)) : null;
+    return createVehicle(tx, {
+      vin,
+      ...details,
       engine: text(form, "engine") || undefined,
-      decodeSource: "MANUAL",
+      decodeSource: decodeSource(decoded, details),
       plate: plate ? { display: plate, source: "INTAKE" } : undefined,
-    }),
-  );
+    });
+  });
   // The VIN was just typed from the car (nw=1): recorded as NEW_VEHICLE at "Saxla".
   redirect(`/qebul?v=${id}&ok=1&nw=1${conflicts.length ? "&pc=1" : ""}`);
 }

@@ -281,6 +281,27 @@
       "when": 1796565627733,
       "tag": "0039_job_board_lane_hours",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796568194791,
+      "tag": "0040_vehicle_model_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796568211979,
+      "tag": "0041_vehicle_model_images_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796568879761,
+      "tag": "0042_vehicle_model_images_guard_keys",
+      "breakpoints": true
     }
   ]
 }

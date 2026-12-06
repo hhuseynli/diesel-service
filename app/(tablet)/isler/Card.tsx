@@ -4,17 +4,19 @@ import { memo, type KeyboardEvent, type PointerEvent } from "react";
 import { useTranslations } from "next-intl";
 import { Icon, type IconName } from "@/app/_ui/Icon";
 import { STATUS_FAMILY, STATUS_ICON } from "@/app/_ui/StatusBadge";
+import { VehicleImage } from "@/app/_ui/VehicleImage";
 import { durationParts, initials } from "@/lib/format";
 import { STATUS_FLAGS, type Flag, type Lane, type Tone, type WaitOn } from "@/lib/jobs/board";
 import type { PanelCard } from "@/lib/intake/panel";
 import type { JobStatus } from "@/lib/jobs/types";
 
-// One car on the board (plan 04c, K3, K6), two dense lines: the plate, the vehicle and the
-// time in this step, with whom the car waits on beside it (plan 04d, D4); then the usta,
+// One car on the board (plan 04c, K3, K6), two dense lines: the vehicle's picture, the plate
+// and the time in this step, with whom the car waits on beside it (plan 04d, D4); then the usta,
 // the car's own status where its lane does not already say it, and its flags (icon and
 // text). A third line says why, when there is a reason: the part it waits for, or what the
 // failed check found (D9). Photos live in the detail panel. The card is a button; dragging
-// it is never the only way to move it.
+// it is never the only way to move it. The picture replaces the make and model, which stay in
+// the card's accessible name (plan 04e, V3); a car with neither shows its client instead.
 
 const FLAG_ICON: Record<Flag, IconName> = {
   late: "warn",
@@ -143,8 +145,15 @@ export const Card = memo(function Card({
       onPointerDown={(e) => onPointerDown(e, card.id)}
       onKeyDown={(e) => onKeyDown(e, card.id)}
     >
+      <VehicleImage
+        make={card.make}
+        model={card.model}
+        year={card.year}
+        size="card"
+        className="pc-pic"
+      />
       <span className={card.plate ? "pc-plate" : "pc-plate none"}>{plate}</span>
-      <span className="pc-vehicle">{vehicle || card.client}</span>
+      {!card.make && !card.model && <span className="pc-vehicle">{card.client}</span>}
       <span className={`pc-time ${tone}`} data-testid="card-time">
         {tone !== "none" && <Icon name={TONE_ICON[tone]} size={15} />}
         {who && <span className="pc-who">{who}</span>}

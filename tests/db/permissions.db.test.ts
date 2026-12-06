@@ -181,6 +181,8 @@ describe("every row, against plan 03 (F29 for rows beyond section 10)", () => {
       PLACE_CAR: ["FORMEN", "MANAGEMENT"],
       // Plan 04d, W3: management sets up bays (the database already required it, 0037).
       SET_UP_BAYS: ["MANAGEMENT"],
+      // Plan 04e, V2: management sets the workshop's own model pictures (the database too, 0041).
+      SET_MODEL_IMAGES: ["MANAGEMENT"],
     });
   });
 

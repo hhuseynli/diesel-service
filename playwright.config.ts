@@ -20,6 +20,14 @@ export default defineConfig({
     url: `http://localhost:${port}/giris`,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { DATABASE_URL: appUrl ? withDatabase(appUrl, E2E_DB) : "" },
+    env: {
+      DATABASE_URL: appUrl ? withDatabase(appUrl, E2E_DB) : "",
+      // Tests never call the providers (plan 04e, V4): the fixed fake decoder, and empty
+      // keys. The process's env wins over .env.local, where the real keys live.
+      VEHICLE_DECODER: "fake",
+      VINCARIO_API_KEY: "",
+      VINCARIO_SECRET: "",
+      CARIMAGES_API_KEY: "",
+    },
   },
 });
