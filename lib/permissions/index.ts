@@ -29,11 +29,13 @@ export const ACTIONS = {
   // Mechanics' pay schemes and the split of each service between ustas (plan 04b, U6).
   SET_PAY: ["MANAGEMENT"],
   REGISTER_TABLET: ["MANAGEMENT"],
+  // Which car stands on which bay (plan 04c, K9).
+  PLACE_CAR: ["FORMEN", "MANAGEMENT"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Action = keyof typeof ACTIONS;
 
 /** Who may move a job into each status (section 4, "Who triggers"). */
-const JOB_TRANSITIONS: Record<Exclude<JobStatus, "QEBUL" | "LEGV">, readonly Role[]> = {
+export const JOB_TRANSITIONS: Record<Exclude<JobStatus, "QEBUL" | "LEGV">, readonly Role[]> = {
   BAXIS: ["FORMEN"],
   QIYMETLENDIRME: ["WAREHOUSEMAN"],
   TESDIQ_GOZLEYIR: ["WAREHOUSEMAN"],

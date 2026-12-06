@@ -48,6 +48,7 @@ describe("catalog", () => {
       "approvals",
       "attachments",
       "audit_log",
+      "bay_assignments",
       "contract_vehicles",
       "contracts",
       "contragents",
@@ -78,6 +79,7 @@ describe("catalog", () => {
       "vehicle_plates",
       "vehicles",
       "vin_decodes",
+      "workshop_bays",
     ]);
   });
 
@@ -170,6 +172,9 @@ describe("catalog", () => {
     expect(await triggersOf("mechanic_pay_schemes")).toEqual(
       expect.arrayContaining(["mechanic_pay_schemes_guard", "forbid_update"]),
     );
+    expect(await triggersOf("workshop_bays")).toContain("workshop_bays_guard");
+    expect(await triggersOf("bay_assignments")).toContain("bay_assignments_guard");
+    expect(await triggersOf("job_orders")).toContain("job_leaves_bay");
   });
 
   it("every SECURITY DEFINER function pins its search_path", async () => {

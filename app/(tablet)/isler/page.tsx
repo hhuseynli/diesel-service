@@ -1,90 +1,65 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Duration } from "@/app/_ui/Duration";
-import { Icon } from "@/app/_ui/Icon";
-import { Plate } from "@/app/_ui/Plate";
-import { STEPS, STEP_STATUSES } from "@/app/_ui/progress";
-import { TabletBar } from "@/app/_ui/TabletBar";
 import { requireSessionUser } from "@/lib/auth/context";
 import { getDb } from "@/lib/db/client";
-import { boardCards } from "@/lib/intake/queries";
+import { isUuid } from "@/lib/db/uuid";
+import { boardData } from "@/lib/intake/panel";
+import { mechanics } from "@/lib/intake/queries";
+import { Shell } from "../_pos/Shell";
+import { Board } from "./Board";
+import { worstCase, worstPanel, WORST_MECHANICS } from "./worst-case";
 
-// The job board (spec 01, 3.1; plan 04, C31): one row per step of the job card's step bar,
-// cards longest waiting first; a card waiting longer than `job_board_amber_hours` turns
-// amber. A card shows only what finds the car: plate, make and model, mechanic, time.
+// The formen panel (plan 04c): the board on the database. In development `?data=worst`
+// and `?data=empty` swap in fixtures at this one boundary to stress the layout (K13).
 
-export default async function BoardPage() {
+export default async function BoardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
   await requireSessionUser();
-  const t = await getTranslations("board");
-  const ts = await getTranslations("status");
-  const tp = await getTranslations("job.progress");
-  const cards = await boardCards(getDb());
+  const q = await searchParams;
+  const dev = process.env.NODE_ENV !== "production";
+  const fixture = dev && (q.data === "worst" || q.data === "empty") ? q.data : null;
+  const db = getDb();
+  const data = fixture
+    ? fixture === "worst"
+      ? worstCase()
+      : { cards: [], bays: [], thresholds: { amberHours: 24, redHours: 48 } }
+    : await boardData(db);
+  const staff = fixture ? WORST_MECHANICS : await mechanics(db);
+  const newJob = q.yeni && isUuid(q.yeni) ? q.yeni : null;
+  const openJob = newJob ?? (q.id && isUuid(q.id) ? q.id : null);
+  const sticker = q.st && /^[0-9a-f]{32}$/.test(q.st) ? q.st : null;
+  const t = await getTranslations("panel.dev");
 
   return (
-    <>
-      <TabletBar>
-        <Link href="/qebul" className="btn primary">
-          <Icon name="qr" size={24} />
-          {t("receive")}
-        </Link>
-        <Link href="/qebul?m=vin" className="btn outline">
-          <Icon name="plus" />
-          {t("newCar")}
-        </Link>
-      </TabletBar>
-      <main className="board">
-        {STEPS.map((step) => {
-          const codes = STEP_STATUSES[step];
-          const inLane = cards.filter((c) => codes.includes(c.status));
-          return (
-            <section key={step} className="lane" aria-label={tp(`p${step}`)}>
-              <div className="lane-head">
-                <span className="lane-title">
-                  <h2>{tp(`p${step}`)}</h2>
-                  <span className="count">{inLane.length}</span>
-                </span>
-                {codes.length > 1 && (
-                  <span className="lane-sub">
-                    {codes.map((code) => (
-                      <span key={code} data-testid={`count-${code}`}>
-                        {ts(code)}
-                        <b>{inLane.filter((c) => c.status === code).length}</b>
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </div>
-              <div className="lane-cards">
-                {inLane.length === 0 && <span className="lane-empty">{t("laneEmpty")}</span>}
-                {inLane.map((c) => (
-                  <Link
-                    key={c.id}
-                    href={`/is/${c.id}`}
-                    className={c.late ? "jcard late" : "jcard"}
-                    data-testid="job-card"
-                    data-status={c.status}
-                  >
-                    <span className="jcard-title">
-                      {[c.make, c.model].filter(Boolean).join(" ") || c.client}
-                    </span>
-                    <span className="jcard-row">
-                      <Plate plate={c.plate} size="sm" />
-                      <span className="jcard-mech">
-                        <Icon name="wrench" size={14} />
-                        <span className="ellipsis">{c.mechanic ?? t("noMechanic")}</span>
-                      </span>
-                      <span className="jcard-time" title={c.late ? t("late") : undefined}>
-                        {c.late && <Icon name="warn" size={14} stroke={2.4} />}
-                        <Duration minutes={c.minutesInStatus} />
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </main>
-    </>
+    <Shell active="board">
+      <Board
+        key={fixture ?? "db"}
+        initial={data}
+        mechanics={staff}
+        newJob={newJob}
+        openJob={openJob}
+        sticker={sticker}
+        odometerFlag={q.od === "1"}
+        fixturePanels={
+          fixture ? Object.fromEntries(data.cards.map((c) => [c.id, worstPanel(c)])) : null
+        }
+      />
+      {dev && (
+        <nav className="pdev" aria-label={t("label")}>
+          {(["real", "worst", "empty"] as const).map((k) => (
+            <Link
+              key={k}
+              href={k === "real" ? "/isler" : `/isler?data=${k}`}
+              aria-current={(fixture ?? "real") === k ? "page" : undefined}
+            >
+              {t(k)}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </Shell>
   );
 }

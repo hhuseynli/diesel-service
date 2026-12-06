@@ -19,7 +19,7 @@ export const STATUS_FAMILY: Record<JobStatus, string> = {
   LEGV: "cancel",
 };
 
-const STATUS_ICON: Record<JobStatus, IconName> = {
+export const STATUS_ICON: Record<JobStatus, IconName> = {
   QEBUL: "inbox",
   BAXIS: "search",
   QIYMETLENDIRME: "calc",

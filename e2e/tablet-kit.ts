@@ -100,7 +100,13 @@ export function tablet(page: Page) {
     sign,
     status: (s: keyof typeof az.status) =>
       expect(page.getByTestId("job-status")).toHaveText(az.status[s]),
-    jobIdFromUrl: () => page.url().match(/\/is\/([0-9a-f-]{36})/)![1]!,
+    jobIdFromUrl: () => {
+      const m = page.url().match(/\/is\/([0-9a-f-]{36})|[?&](?:yeni|id)=([0-9a-f-]{36})/)!;
+      return (m[1] ?? m[2])!;
+    },
+    /** The card's status on the board (plan 04c). */
+    cardStatus: (jobId: string, s: keyof typeof az.status) =>
+      expect(page.locator(`[data-card-id="${jobId}"]`)).toHaveAttribute("data-status", s),
 
     /** 2.1 → 2.3: a VIN the system does not know, then the car's details. */
     async newVehicle(make: string, plate: string) {
@@ -145,7 +151,9 @@ export function tablet(page: Page) {
       await page.getByLabel(az.intake.signerPhone, { exact: true }).fill("+994551234567");
       await sign();
       await button(az.intake.saveOpen).click();
-      await expect(page).toHaveURL(/\/is\/[0-9a-f-]{36}\?yeni=1/);
+      // Intake ends on the board, the new card open beside it (plan 04c, K11).
+      await expect(page).toHaveURL(/\/isler\?yeni=[0-9a-f-]{36}/);
+      await expect(page.getByTestId("detail")).toContainText(/IS-\d{4}-\d{6} açıldı/);
     },
 
     /** 2.1 → 2.2: find a car by its sticker code and confirm its VIN. */

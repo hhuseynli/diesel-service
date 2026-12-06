@@ -45,8 +45,7 @@ test("a new car from intake to handover", async () => {
   await t.complaintsAndSave();
 
   jobId = t.jobIdFromUrl();
-  await expect(t.main().getByText(/İş sifarişi IS-\d{4}-\d{6} açıldı/)).toBeVisible();
-  await t.status("QEBUL");
+  await t.cardStatus(jobId, "QEBUL");
   stickerToken = await t.printSticker();
   await page.goto(`/is/${jobId}`);
 
@@ -66,7 +65,7 @@ test("a new car from intake to handover", async () => {
   await t.button(az.job.sendToWarehouse).click();
   await expect(page).toHaveURL(/\/isler$/);
   await expect(
-    t.main().getByRole("region", { name: az.job.progress.p1 }).getByTestId("job-card"),
+    t.main().getByRole("region", { name: az.panel.lanes.waiting }).getByTestId("job-card"),
   ).toHaveCount(1);
 
   // Warehouse prices it and the client approves (milestone 5 and 6 screens).

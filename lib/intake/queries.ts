@@ -20,68 +20,6 @@ export async function staffMember(
   return rows[0] ?? { name: "", role: null };
 }
 
-export interface BoardCard {
-  id: string;
-  status: JobStatus;
-  make: string | null;
-  model: string | null;
-  plate: string | null;
-  client: string;
-  mechanic: string | null;
-  minutesInStatus: number;
-  late: boolean;
-}
-
-/**
- * The board (plan 04, C31): jobs whose car is in the workshop, plus cars handed over or
- * closed today (Baku time), longest in their status first. A car still in the workshop
- * is late after `job_board_amber_hours` in the same status.
- */
-export async function boardCards(db: Db | Tx): Promise<BoardCard[]> {
-  const { rows } = await db.execute<{
-    id: string;
-    status: JobStatus;
-    make: string | null;
-    model: string | null;
-    plate: string | null;
-    client: string;
-    mechanic: string | null;
-    minutes: number;
-    in_workshop: boolean;
-    amber_hours: number;
-  }>(sql`
-    WITH jobs AS (
-      SELECT j.*, (SELECT max(e.at) FROM job_status_events e WHERE e.job_order_id = j.id) AS since,
-             (j.status <> 'BAGLANDI' AND NOT j.car_released) AS in_workshop
-        FROM job_orders j
-       WHERE j.status <> 'LEGV'
-    )
-    SELECT j.id, j.status, v.make, v.model, vp.plate_display AS plate,
-           c.name AS client, m.full_name AS mechanic, j.in_workshop,
-           floor(extract(epoch FROM now() - j.since) / 60)::int AS minutes,
-           coalesce((SELECT (s.value #>> '{}')::int FROM settings s
-                      WHERE s.key = 'job_board_amber_hours' AND s.effective_from <= now()
-                      ORDER BY s.effective_from DESC LIMIT 1), 24) AS amber_hours
-      FROM jobs j
-      JOIN vehicles v ON v.id = j.vehicle_id
-      JOIN contragents c ON c.id = j.contragent_id
-      LEFT JOIN vehicle_plates vp ON vp.vehicle_id = v.id AND vp.status = 'ACTIVE'
-      LEFT JOIN users m ON m.id = j.mechanic_id
-     WHERE j.in_workshop OR baku_date(j.since) = baku_date()
-     ORDER BY minutes DESC`);
-  return rows.map((r) => ({
-    id: r.id,
-    status: r.status,
-    make: r.make,
-    model: r.model,
-    plate: r.plate,
-    client: r.client,
-    mechanic: r.mechanic,
-    minutesInStatus: r.minutes,
-    late: r.in_workshop && r.minutes >= r.amber_hours * 60,
-  }));
-}
-
 export interface VehicleSummary {
   id: string;
   vin: string;

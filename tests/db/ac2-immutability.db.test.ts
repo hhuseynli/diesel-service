@@ -9,6 +9,7 @@ import {
   documents,
   partsRequests,
   vinDecodes,
+  workshopBays,
 } from "@/db/schema";
 import { withActor, withReason } from "@/lib/audit";
 import {
@@ -22,6 +23,7 @@ import { annulDocument, createNewVersion, submitDocument } from "@/lib/documents
 import { addFinding, addPartsRequest, addPlannedService, recordRemovedPart } from "@/lib/intake";
 import { openJob } from "@/lib/jobs";
 import { setPayScheme } from "@/lib/payroll";
+import { assignBay } from "@/lib/workshop";
 import { createVehicle } from "@/lib/vehicles";
 import { approveForTest, createUser } from "./fixtures";
 import { draft, submitted, TWO_LINES } from "./documents-fixtures";
@@ -104,6 +106,14 @@ beforeAll(async () => {
     await tx.insert(vinDecodes).values({ vin: car.vin, provider: "TEST", rawResponse: {} });
   });
   await walk(t.db, creator, job.id, PATH_TO.TEMIRDE);
+  // Bays (plan 04c): a lift set up by management, the car put on it.
+  await withActor(t.db, { userId: creator, reason: "test" }, async (tx) => {
+    const [lift] = await tx
+      .insert(workshopBays)
+      .values({ code: "L1", name: "Lift 1", kind: "LIFT", col: 1, row: 1 })
+      .returning({ id: workshopBays.id });
+    await assignBay(tx, job.id, lift!.id);
+  });
   await withActor(t.db, { userId: creator }, async (tx) =>
     recordRemovedPart(tx, job.id, {
       description: "Köhnə əyləc diski",

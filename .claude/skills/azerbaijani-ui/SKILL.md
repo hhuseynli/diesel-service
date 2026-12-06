@@ -19,7 +19,7 @@ description: Language, wording and layout rules for user-facing screens and
 | Term | Meaning |
 | --- | --- |
 | Formen | Foreman (not "usta") |
-| Təmirçi | Mechanic |
+| Usta | Mechanic (the user chose it over "Təmirçi", plan 04c K2; plural "Ustalar") |
 | Anbardar | Warehouseman |
 | Rəhbərlik | Management (approvers) |
 | Kassir | Cashier |

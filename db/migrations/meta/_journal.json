@@ -253,6 +253,27 @@
       "when": 1795887637923,
       "tag": "0035_service_mechanics_review",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796553755942,
+      "tag": "0036_workshop_bays",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796553823781,
+      "tag": "0037_workshop_bays_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796556269562,
+      "tag": "0038_workshop_bays_review",
+      "breakpoints": true
     }
   ]
 }
