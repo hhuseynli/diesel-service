@@ -1,7 +1,7 @@
 "use server";
 
 import { NotSignedInError } from "@/lib/auth";
-import { requireSessionUser, withSessionActor } from "@/lib/auth/context";
+import { peekSessionUser, withSessionActor } from "@/lib/auth/context";
 import { getDb } from "@/lib/db/client";
 import { DbGuardError } from "@/lib/db/errors";
 import type { Tx } from "@/lib/db/types";
@@ -75,20 +75,13 @@ export async function clearBay(jobId: string, reason: string): Promise<Result> {
 
 /** The board again, for the 20-second refresh (K10). */
 export async function loadBoard(): Promise<BoardData | null> {
-  try {
-    await requireSessionUser();
-  } catch {
-    return null;
-  }
+  // A refresh is not the formen using the tablet: it must not hold off the idle lock.
+  if (!(await peekSessionUser())) return null;
   return boardData(getDb());
 }
 
 export async function loadPanel(jobId: string): Promise<JobPanel | null> {
-  try {
-    await requireSessionUser();
-  } catch {
-    return null;
-  }
+  if (!(await peekSessionUser())) return null;
   if (!isUuid(jobId)) return null;
   return jobPanel(getDb(), jobId);
 }

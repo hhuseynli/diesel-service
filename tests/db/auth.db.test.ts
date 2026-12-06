@@ -131,6 +131,30 @@ describe("tablet PIN", () => {
       c.query("INSERT INTO settings (key, value) VALUES ('tablet_idle_seconds', '300')"),
     );
   });
+
+  it("the board's background refresh does not keep an idle tablet signed in (plan 04c)", async () => {
+    await asActor(t.migratorPool, { userId: SYSTEM_USER_ID, reason: "test" }, (c) =>
+      c.query("INSERT INTO settings (key, value) VALUES ('tablet_idle_seconds', '1')"),
+    );
+    const a = await staff(["FORMEN"], { pin: "8643" });
+    const r = await signInWithPin(t.db, { deviceToken, userId: a.id, pin: "8643" });
+    const token = (r as { token: string }).token;
+    // Refreshes every 400 ms for 2 s: each one still sees the session, none keeps it alive.
+    for (let i = 0; i < 2; i++) {
+      expect(await validateSession(t.db, token, deviceToken, { activity: false })).not.toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    expect(await validateSession(t.db, token, deviceToken, { activity: false })).toBeNull();
+    const [s] = await t.db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.tokenHash, hashToken(token)));
+    expect(s!.endReason).toBe("IDLE_LOCK");
+    await asActor(t.migratorPool, { userId: SYSTEM_USER_ID, reason: "test" }, (c) =>
+      c.query("INSERT INTO settings (key, value) VALUES ('tablet_idle_seconds', '300')"),
+    );
+  });
 });
 
 describe("office sign-in", () => {

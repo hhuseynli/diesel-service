@@ -372,6 +372,11 @@ export async function validateSession(
   db: Db,
   token: string,
   deviceToken?: string,
+  /**
+   * false for background reads (the board's 20-second refresh): they check the session,
+   * and end it when idle, but do not count as the person using the tablet (plan 04c).
+   */
+  { activity = true }: { activity?: boolean } = {},
 ): Promise<SessionUser | null> {
   const { rows } = await db.execute<{
     id: string;
@@ -410,6 +415,7 @@ export async function validateSession(
           : locked
             ? "USER_LOCKED"
             : null;
+  if (!endReason && !activity) return { sessionId: s.id, userId: s.user_id, kind: s.kind };
   const touch = withActor(db, { userId: s.user_id }, (tx) =>
     tx
       .update(sessions)

@@ -25,6 +25,18 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 });
 
 /**
+ * The signed-in user for a background read (the board's refresh), without counting it as
+ * activity: an untouched shared tablet still locks after its idle time (plan 04c).
+ */
+export async function peekSessionUser(): Promise<SessionUser | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  return token
+    ? validateSession(getDb(), token, store.get(DEVICE_COOKIE)?.value, { activity: false })
+    : null;
+}
+
+/**
  * The signed-in user, or a redirect to sign-in. Every screen that reads data calls this
  * itself: a layout's check does not guard the page, which Next renders in parallel.
  */
