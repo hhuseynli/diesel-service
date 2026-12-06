@@ -7,12 +7,16 @@ import {
   inWorkshop,
   LANE_OF,
   LANES,
+  laneThresholds,
   matches,
   primaryAction,
   STEP_OF,
   STEP_STATUSES,
   STEPS,
+  thresholdsOf,
   timerTone,
+  ustaCanWork,
+  waitingOn,
   type FlagState,
 } from "./board";
 import { JOB_STATUSES, type JobStatus } from "./types";
@@ -58,6 +62,11 @@ describe("the formen's moves (plan 04c, K4)", () => {
       expect(dropMove({ status, findings: 1, held: true }, "work")).toBeNull();
     }
     expect(primaryAction({ status: "QEBUL", findings: 1, held: true })).toEqual({
+      kind: "wait",
+      on: "management",
+    });
+    // Before the first finding too: the panel says it is held, not "Tapıntı əlavə et" (D9).
+    expect(primaryAction({ status: "QEBUL", findings: 0, held: true })).toEqual({
       kind: "wait",
       on: "management",
     });
@@ -181,5 +190,97 @@ describe("timer and flags (K5, K6)", () => {
     expect(matches(["noBay"], "noBay")).toBe(true);
     expect(matches(["late"], "clientApproval")).toBe(false);
     expect(matches([], "all")).toBe(true);
+  });
+});
+
+describe("lane thresholds (plan 04d, D4)", () => {
+  const fallback = { amberHours: 24, redHours: 48 };
+  const stored = { intake: [2, 4], waiting: [24, 72], work: [8, 24], ready: [2, 8] };
+
+  it("give every lane its own amber and red", () => {
+    expect(laneThresholds(stored, fallback)).toEqual({
+      intake: { amberHours: 2, redHours: 4 },
+      waiting: { amberHours: 24, redHours: 72 },
+      work: { amberHours: 8, redHours: 24 },
+      ready: { amberHours: 2, redHours: 8 },
+    });
+  });
+
+  it("fall back to the old pair for a lane that is missing or wrong", () => {
+    const lanes = laneThresholds({ intake: [2, 4], work: [8], ready: [9, 3] }, fallback);
+    expect(lanes.intake).toEqual({ amberHours: 2, redHours: 4 });
+    expect(lanes.waiting).toEqual(fallback);
+    expect(lanes.work).toEqual(fallback);
+    // Amber after red is not a threshold.
+    expect(lanes.ready).toEqual(fallback);
+    for (const raw of [null, undefined, "x", 5, []]) {
+      expect(Object.values(laneThresholds(raw, fallback))).toEqual(LANES.map(() => fallback));
+    }
+  });
+
+  it("judge a card by its own lane's thresholds", () => {
+    const lanes = laneThresholds(stored, fallback);
+    const tone = (status: JobStatus, hours: number) =>
+      timerTone(hours * 60, true, thresholdsOf(status, lanes));
+    // Five hours: late in intake, nothing yet for a car at the warehouse.
+    expect(tone("QEBUL", 5)).toBe("red");
+    expect(tone("BAXIS", 5)).toBe("calm");
+    expect(tone("TESDIQ_GOZLEYIR", 30)).toBe("amber");
+    expect(tone("HISSE_GOZLEYIR", 72)).toBe("red");
+    expect(tone("TEMIRDE", 9)).toBe("amber");
+    expect(tone("TESDIQLENDI", 24)).toBe("red");
+    expect(tone("ODENILDI", 3)).toBe("amber");
+    // A car that left has no lane, and no timer either.
+    expect(thresholdsOf("TEHVIL_VERILDI", lanes)).toEqual(lanes.ready);
+  });
+});
+
+describe("who a car waits on (plan 04d, D4, D9)", () => {
+  it("names the warehouse, the client, parts, the cashier or management", () => {
+    expect(waitingOn(card("BAXIS"))).toBe("warehouse");
+    expect(waitingOn(card("QIYMETLENDIRME"))).toBe("warehouse");
+    expect(waitingOn(card("TESDIQ_GOZLEYIR"))).toBe("client");
+    expect(waitingOn(card("HISSE_GOZLEYIR"))).toBe("parts");
+    expect(waitingOn(card("TEHVIL_VERILDI"))).toBe("payment");
+    for (const status of JOB_STATUSES) {
+      expect(waitingOn({ status, findings: 0, held: true })).toBe("management");
+    }
+  });
+
+  it("is nobody when the next step is the formen's", () => {
+    for (const status of ["QEBUL", "TESDIQLENDI", "TEMIRDE", "HAZIR", "ODENILDI"] as const) {
+      expect(waitingOn(card(status))).toBeNull();
+    }
+  });
+
+  it("agrees with the panel's wait line", () => {
+    for (const status of JOB_STATUSES) {
+      const p = primaryAction(card(status));
+      const on = waitingOn(card(status));
+      if (on) expect(p).toMatchObject({ kind: "wait", on });
+    }
+  });
+});
+
+describe("what an usta can work on now (plan 04d, D9)", () => {
+  it("is the inspection and the approved repair, never a held job", () => {
+    const working = JOB_STATUSES.filter((s) => ustaCanWork(s, false));
+    expect(working).toEqual(["QEBUL", "TESDIQLENDI", "TEMIRDE"]);
+    expect(JOB_STATUSES.filter((s) => ustaCanWork(s, true))).toEqual([]);
+  });
+});
+
+describe("a failed quality check (plan 04d, D9)", () => {
+  it("is a flag on the card until a check passes", () => {
+    const base: FlagState = {
+      status: "TEMIRDE",
+      findings: 1,
+      hasUsta: true,
+      held: false,
+      checked: false,
+      tone: "calm",
+    };
+    expect(cardFlags({ ...base, qcFailed: true })).toEqual(["qcFailed"]);
+    expect(cardFlags({ ...base, qcFailed: false })).toEqual([]);
   });
 });

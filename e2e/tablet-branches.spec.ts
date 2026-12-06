@@ -87,6 +87,7 @@ test("after inspection: no cancel for the formen, a correction with a reason, a 
   await page.goto(`/is/${secondJob}`);
   await t.link(az.job.addFinding).click();
   await t.addFinding("Sol fara çatlayıb");
+  await page.goto(`/is/${secondJob}`);
   await t.button(az.job.sendToWarehouse).click();
   await expect(page).toHaveURL(/\/isler$/);
 
@@ -104,6 +105,8 @@ test("after inspection: no cancel for the formen, a correction with a reason, a 
   await page.getByLabel(az.job.fixReason).fill("Tərəf səhv yazılmışdı");
   await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("fix"));
   await t.button(az.ui.save).click();
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${secondJob}`));
+  await page.goto(`/is/${secondJob}`);
   await expect(t.main().getByText("Sol fara çatlayıb")).toBeVisible();
   await expect(t.main().getByText("Sağ fara çatlayıb")).toBeVisible();
   await expect(t.main().getByText(/Düzəliş · səbəb: Tərəf səhv yazılmışdı/)).toBeVisible();
@@ -124,16 +127,20 @@ test("after inspection: no cancel for the formen, a correction with a reason, a 
   await t.link(az.job.extraFinding).click();
   await expect(page.getByText(az.job.duringTitle)).toBeVisible();
   await t.addFinding("Arxa amortizator sızır");
+  await page.goto(`/is/${secondJob}`);
   await expect(t.main().getByText(az.job.duringWork)).toBeVisible();
 
-  // A failed check keeps the car in work.
+  // A failed check keeps the car in work, and says what failed (plan 04d, D9).
   await t.link(az.job.qualityCheck).click();
   await page.getByLabel(az.job.dashboardPhoto, { exact: true }).setInputFiles(photo("dash"));
+  await page.getByLabel(az.job.qcNotes).fill("Sol fara yanmır");
   await t.button(az.job.qcFail).click();
-  await expect(t.main().getByRole("alert")).toHaveText(az.job.checkFailed);
-  await t.status("TEMIRDE");
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${secondJob}`));
+  await expect(page.getByTestId("pd-failed")).toContainText("Sol fara yanmır");
+  await t.cardStatus(secondJob, "TEMIRDE");
 
   // The job's mechanic changes while the work is open.
+  await page.goto(`/is/${secondJob}`);
   await t.link(az.job.assignMechanic).click();
   await page.getByText(MECHANIC_2.name, { exact: true }).click();
   await t.button(az.job.assign).click();
@@ -152,6 +159,8 @@ test("a service done by two mechanics; one taken off with a reason (plan 04b)", 
   await page.getByTestId("service-ustas-line").getByRole("button").click();
   await ustas.getByText(MECHANIC.name, { exact: true }).click();
   await t.button(az.ui.save).click();
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${secondJob}`));
+  await page.goto(`/is/${secondJob}`);
   const service = page.getByTestId("services").getByRole("listitem").filter({
     hasText: "Pilləkənin qaynağı",
   });
@@ -169,6 +178,8 @@ test("a service done by two mechanics; one taken off with a reason (plan 04b)", 
   await expect(page.getByLabel(MECHANIC_2.name, { exact: true })).toBeChecked();
   await page.getByLabel(az.job.ustasReason).fill("Başqa maşına keçdi");
   await t.button(az.ui.save).click();
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${secondJob}`));
+  await page.goto(`/is/${secondJob}`);
   await expect(service.getByTestId("service-ustas")).toHaveText(MECHANIC_2.name);
 });
 

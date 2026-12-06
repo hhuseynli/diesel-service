@@ -47,6 +47,10 @@ test("a new car from intake to handover", async () => {
   jobId = t.jobIdFromUrl();
   await t.cardStatus(jobId, "QEBUL");
   stickerToken = await t.printSticker();
+  // The sticker screen goes back to the board with the car open (plan 04d, D7; B7).
+  await t.link(az.sticker.continue).click();
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}$`));
+  await expect(page.getByTestId("detail")).toBeVisible();
   await page.goto(`/is/${jobId}`);
 
   // 4.1 Inspection: a finding with a photo, its service and a part, in one form.
@@ -55,6 +59,7 @@ test("a new car from intake to handover", async () => {
     service: "Ön əyləc disklərinin dəyişdirilməsi",
     part: "Əyləc diski",
   });
+  await page.goto(`/is/${jobId}`);
   // The photo is served back by /fayl to the signed-in tablet.
   const thumb = t.main().getByRole("img", { name: az.job.media });
   await expect(thumb).toBeVisible();
@@ -98,19 +103,28 @@ test("a new car from intake to handover", async () => {
   await page.getByText(az.job.disp.RETURNED_TO_CLIENT, { exact: true }).click();
   await page.getByLabel(az.job.removedPhoto, { exact: true }).setInputFiles(photo("removed"));
   await t.button(az.ui.save).click();
-  await expect(t.main().getByText("Köhnə əyləc diski")).toBeVisible();
-  await t.link(az.job.qualityCheck).click();
+  // Each recording screen returns to the board with the car open, and says what it saved.
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
+  await expect(page.locator(".ptoast")).toContainText(
+    az.panel.saved.removedPart.replace("{plate}", "90-AB-123"),
+  );
+  // From the panel: "Keyfiyyət yoxlaması", the label of the screen it opens (plan 04d, D8).
+  await page.getByTestId("detail").getByRole("link", { name: az.panel.moves.qualityCheck }).click();
   for (const label of Object.values(az.job.check)) await page.getByLabel(label).check();
   await page.getByLabel(az.job.dashboardPhoto, { exact: true }).setInputFiles(photo("dashboard"));
   await t.button(az.job.qcPass).click();
-  await t.status("HAZIR");
+  await t.cardStatus(jobId, "HAZIR");
 
-  // 6.1 Handover with the collector's signature.
-  await t.link(az.job.handOver).click();
+  // 6.1 Handover with the collector's signature, from the panel.
+  await page.getByTestId("detail").getByRole("link", { name: az.panel.moves.handOver }).click();
+  // Not paid yet: the handover says so, by icon and words (plan 04d, D8).
+  await expect(page.getByTestId("payment-line")).toHaveText(az.job.paymentWaiting);
   await page.getByLabel(az.intake.signerName, { exact: true }).fill("Əli Məmmədov");
   await page.getByLabel(az.intake.signerPhone, { exact: true }).fill("+994551234567");
   await t.sign();
   await t.button(az.job.handOver).click();
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
+  await page.goto(`/is/${jobId}`);
   await t.status("TEHVIL_VERILDI");
   await expect(page.getByTestId("next-step")).toContainText(az.job.next.handedOver);
 });

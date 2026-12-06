@@ -202,7 +202,7 @@ describe("bays (K9)", () => {
     const job = await jobAt("TEMIRDE", "BH");
     await as(formen, (tx) => assignBay(tx, job.id, lift));
     const board = await boardData(t.db);
-    expect(board.thresholds).toEqual({ amberHours: 24, redHours: 48 });
+    expect(board.thresholds.work).toEqual({ amberHours: 8, redHours: 24 });
     expect(board.cards.find((c) => c.id === job.id)?.bay).toBe("L1");
     expect(board.bays.find((b) => b.id === lift)?.jobId).toBe(job.id);
     expect(board.bays.some((b) => b.id === bay)).toBe(false);

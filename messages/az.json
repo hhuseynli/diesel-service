@@ -527,8 +527,8 @@
     "actNote": "nömrə təhvil verəndə verilir",
     "vinClient": "VIN {vin} · {client}",
     "works": "Görülən işlər",
-    "paymentWaiting": "Ödəniş: gözlənilir (Satış ofisdə hazırlanır)",
-    "paymentDone": "Ödəniş: alınıb",
+    "paymentWaiting": "Ödənilməyib: maşın ödənişsiz təhvil verilir, ödənişi kassa sonra qeyd edir.",
+    "paymentDone": "Ödənilib",
     "orderNote": "Ödəniş və təhvil istənilən ardıcıllıqla ola bilər. Hər ikisi bitəndə iş bağlanır.",
     "cancelSubtitle": "{vehicle} · {client} · {status}",
     "usta": {
@@ -542,7 +542,11 @@
       "close": "Bağla",
       "changeLabel": "{label}: dəyiş",
       "closeLabel": "{label}: bağla"
-    }
+    },
+    "qcNotes": "Nə uyğun deyil?",
+    "qcNotesHint": "Uğursuz yoxlamada məcburidir: usta nəyi düzəltməlidir.",
+    "qcPhotoHint": "Panelin fotosu yoxlama uğursuz olsa da lazımdır.",
+    "qcNotesMissing": "Nəyin uyğun olmadığını yazın: usta nəyi düzəltməlidir."
   },
   "sticker": {
     "title": "QR stiker",
@@ -586,7 +590,9 @@
     "vinLetters": "VIN-də I, O və Q hərfləri olmur, burada isə var: {found}. Yəqin ki, rəqəm nəzərdə tutulub (O → 0, I → 1).",
     "vinAt": "{char} ({n}. simvol)",
     "vinChars": "VIN yalnız latın hərfləri və rəqəmlərdən ibarətdir. Artıq simvollar: {chars}",
-    "vinLength": "VIN 17 simvoldur, {n} simvol yazılıb."
+    "vinLength": "VIN 17 simvoldur, {n} simvol yazılıb.",
+    "qcNotesRequired": "Yoxlama uğursuzdur: nəyin uyğun olmadığını yazın, usta nəyi düzəltməli olduğunu bilsin.",
+    "qcPhotoMissing": "Panelin fotosunu çəkin: yoxlama uğursuz olsa da foto lazımdır."
   },
   "app": {
     "brand": "Diesel Motors",
@@ -743,13 +749,14 @@
       "awaitingPayment": "Ödəniş gözlənilir",
       "late": "Gecikir",
       "checked": "Yoxlanılıb",
-      "noBay": "Boksda deyil"
+      "noBay": "Boksda deyil",
+      "qcFailed": "Yoxlamadan keçmədi"
     },
     "moves": {
       "sendToWarehouse": "Anbara göndər",
       "startWork": "Təmirə başla",
       "waitForParts": "Hissə gözlənilir",
-      "qualityCheck": "Hazır kimi qeyd et",
+      "qualityCheck": "Keyfiyyət yoxlaması",
       "handOver": "Təhvil ver",
       "backToRepair": "Təmirə qaytar",
       "addFinding": "Tapıntı əlavə et"
@@ -782,7 +789,10 @@
       "noPlate": "Nömrəsiz",
       "noUsta": "Usta yoxdur",
       "bay": "Boks {code}",
-      "vinTail": "…{tail}"
+      "vinTail": "…{tail}",
+      "waits": "{who} gözlənilir",
+      "changed": "Siz baxandan sonra dəyişib",
+      "qcNote": "Keçmədi: {notes}"
     },
     "detail": {
       "label": "Maşının məlumatı",
@@ -833,7 +843,18 @@
       "lastUsta": "İşdə ən azı bir usta qalır",
       "baySwapLabel": "{code}: burada {plate} var. Yerlərini dəyiş",
       "bayTakenAtIntake": "{code} artıq tutulub, maşın boksa qoyulmadı. Başqa boks seçin.",
-      "bayGoneAtIntake": "Seçilən boks artıq istifadədə deyil, maşın boksa qoyulmadı. Başqa boks seçin."
+      "bayGoneAtIntake": "Seçilən boks artıq istifadədə deyil, maşın boksa qoyulmadı. Başqa boks seçin.",
+      "reasonLine": "Səbəb: {reason}",
+      "failedCheck": "Yoxlamadan keçmədi",
+      "failedCheckLine": "{at} · usta {usta}",
+      "failedCheckNoNotes": "Qeyd yazılmayıb.",
+      "extraFinding": "Əlavə tapıntı",
+      "payment": "Ödəniş",
+      "paid": "Ödənilib",
+      "unpaid": "Ödənilməyib",
+      "unpaidSub": "Ödənişi kassa qeyd edir.",
+      "historyEmpty": "Hələ addım yoxdur.",
+      "noServices": "Hələ iş planlaşdırılmayıb."
     },
     "reason": {
       "title": {
@@ -918,7 +939,9 @@
       "title": "Ustalar",
       "free": "Boşdur",
       "jobs": "{n, plural, one {# iş} other {# iş}}",
-      "none": "Usta yoxdur."
+      "none": "Usta yoxdur.",
+      "waiting": "{n, plural, one {# maşın gözləyir} other {# maşın gözləyir}}",
+      "waitingHint": "Anbarda, müştəridə, hissədə və ya rəhbərlikdə: ustanın işi deyil"
     },
     "lists": {
       "clients": "Müştərilər",
@@ -942,7 +965,10 @@
       "kind": {
         "FIZIKI": "Fiziki şəxs",
         "HUQUQI": "Hüquqi şəxs"
-      }
+      },
+      "today": "Bu gün təhvil verilənlər",
+      "allHistory": "Bütün tarixçə",
+      "noneToday": "Bu gün təhvil verilən maşın yoxdur."
     },
     "dev": {
       "label": "Test məlumatı",
@@ -973,6 +999,42 @@
     "lead": {
       "changed": "{plate}: aparıcı usta {name}{n, plural, =0 {} other {; # iş də keçdi}}",
       "undone": "{plate}: dəyişiklik geri alındı"
+    },
+    "waitOn": {
+      "warehouse": "Anbar",
+      "client": "Müştəri",
+      "parts": "Hissə",
+      "payment": "Kassa",
+      "management": "Rəhbərlik"
+    },
+    "jump": {
+      "label": "Bölməyə keç",
+      "findings": "Tapıntılar",
+      "services": "İşlər",
+      "parts": "Hissələr"
+    },
+    "changes": {
+      "new": "Lövhəyə yeni gəlib",
+      "status": "{from} → {to}",
+      "usta": "Usta: {to}",
+      "ustaNone": "Usta götürülüb",
+      "bay": "Boks: {to}",
+      "bayNone": "Boksdan çıxarılıb",
+      "findings": "{n, plural, one {+# tapıntı} other {+# tapıntı}}",
+      "held": "Rəhbərliyin qərarı gözlənilir",
+      "released": "Rəhbərlik qərar verib",
+      "checked": "Yoxlamadan keçib",
+      "qcFailed": "Yoxlamadan keçməyib",
+      "line": "Siz baxandan sonra: {list}"
+    },
+    "saved": {
+      "finding": "{plate}: tapıntı saxlanıldı",
+      "findingFixed": "{plate}: düzəliş saxlanıldı",
+      "ustas": "{plate}: işin ustaları yeniləndi",
+      "removedPart": "{plate}: köhnə hissə qeyd edildi",
+      "qcPassed": "{plate}: yoxlamadan keçdi, maşın hazırdır",
+      "qcFailed": "{plate}: yoxlamadan keçmədi, təmirdə qalır",
+      "handedOver": "{plate} təhvil verildi · {akt}"
     }
   },
   "validation": {

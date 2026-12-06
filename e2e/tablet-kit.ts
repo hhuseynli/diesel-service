@@ -181,15 +181,18 @@ export function tablet(page: Page) {
       return new URL(page.url()).pathname.split("/").pop()!;
     },
 
-    /** 4.1: a finding with a photo; optionally its service and a part. */
+    /**
+     * 4.1: a finding with a photo; optionally its service and a part. "Saxla" returns to
+     * the board with the car's panel open, the finding in it (plan 04d, D7).
+     */
     async addFinding(text: string, extra: { service?: string; part?: string } = {}) {
       await page.getByLabel(az.job.what).fill(text);
       await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("finding"));
       if (extra.service) await page.getByLabel(az.job.service).fill(extra.service);
       if (extra.part) await page.getByLabel(az.job.part, { exact: true }).fill(extra.part);
       await button(az.ui.save).click();
-      await expect(page).toHaveURL(/\/is\/[0-9a-f-]{36}$/);
-      await expect(main().getByText(text)).toBeVisible();
+      await expect(page).toHaveURL(/\/isler\?id=[0-9a-f-]{36}/);
+      await expect(page.getByTestId("detail")).toContainText(text);
     },
   };
 }

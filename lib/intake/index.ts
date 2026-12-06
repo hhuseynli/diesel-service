@@ -86,6 +86,9 @@ export class FindingPhotoRequiredError extends ClientInputError {}
 /** An old part is returned, disposed of or claimed: the formen says which (R7). */
 export class DispositionRequiredError extends ClientInputError {}
 
+/** A failed quality check says what failed, so the usta knows what to fix (plan 04d, D9). */
+export class CheckNotesRequiredError extends ClientInputError {}
+
 /** The intake's "Usta sonra" chip: no usta yet, said on purpose (plan 04d, B1). */
 export const USTA_LATER = "later";
 
@@ -642,7 +645,8 @@ export async function qualityChecklist(db: Db | Tx): Promise<string[]> {
 
 /**
  * The quality check (spec 01, 3.7). When every item passes, the job moves to HAZIR;
- * otherwise it stays in work. Returns whether it passed.
+ * otherwise it stays in work, and the notes say what failed (plan 04d, D9). Returns
+ * whether it passed.
  */
 export async function qualityCheck(
   tx: Tx,
@@ -659,6 +663,9 @@ export async function qualityCheck(
   await requirePermission(tx, "RECORD_INSPECTION");
   const checklist = await qualityChecklist(tx);
   const passed = !input.failed && checklist.every((item) => input.items[item] === true);
+  if (!passed && !input.notes?.trim()) {
+    throw new CheckNotesRequiredError("A failed quality check needs notes");
+  }
   await tx.insert(qualityChecks).values({
     jobOrderId: jobId,
     mechanicId: await workMechanic(tx, jobId, input.mechanicId),

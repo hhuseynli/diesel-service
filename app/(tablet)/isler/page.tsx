@@ -6,11 +6,29 @@ import { isUuid } from "@/lib/db/uuid";
 import { boardData } from "@/lib/intake/panel";
 import { mechanics } from "@/lib/intake/queries";
 import { Shell } from "../_pos/Shell";
-import { Board } from "./Board";
-import { worstCase, worstPanel, WORST_MECHANICS } from "./worst-case";
+import { Board, type Saved } from "./Board";
+import { worstCase, worstPanel, WORST_MECHANICS, WORST_THRESHOLDS } from "./worst-case";
 
 // The formen panel (plan 04c): the board on the database. In development `?data=worst`
 // and `?data=empty` swap in fixtures at this one boundary to stress the layout (K13).
+
+const SAVED: Saved["kind"][] = [
+  "finding",
+  "findingFixed",
+  "ustas",
+  "removedPart",
+  "qcPassed",
+  "qcFailed",
+  "handedOver",
+];
+
+/** What a recording screen saved (`ok`), and the handover act's number (`akt`). */
+function savedOf(q: Record<string, string | undefined>): Saved | null {
+  const kind = SAVED.find((k) => k === q.ok);
+  if (!kind) return null;
+  const akt = q.akt && /^[A-Z]{1,4}-\d{4}-\d{1,8}$/.test(q.akt) ? q.akt : null;
+  return { kind, akt };
+}
 
 export default async function BoardPage({
   searchParams,
@@ -25,7 +43,7 @@ export default async function BoardPage({
   const data = fixture
     ? fixture === "worst"
       ? worstCase()
-      : { cards: [], bays: [], thresholds: { amberHours: 24, redHours: 48 } }
+      : { cards: [], bays: [], thresholds: WORST_THRESHOLDS }
     : await boardData(db);
   const staff = fixture ? WORST_MECHANICS : await mechanics(db);
   const newJob = q.yeni && isUuid(q.yeni) ? q.yeni : null;
@@ -44,6 +62,7 @@ export default async function BoardPage({
         sticker={sticker}
         odometerFlag={q.od === "1"}
         bayTaken={q.bt && isUuid(q.bt) ? q.bt : null}
+        saved={openJob ? savedOf(q) : null}
         fixturePanels={
           fixture ? Object.fromEntries(data.cards.map((c) => [c.id, worstPanel(c)])) : null
         }

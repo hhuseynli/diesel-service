@@ -6,7 +6,7 @@ import { TabletBar } from "@/app/_ui/TabletBar";
 import { UstaLine } from "@/app/_ui/UstaLine";
 import { getDb } from "@/lib/db/client";
 import { qualityChecklist } from "@/lib/intake";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 import { QcForm } from "./QcForm";
 
 // 5.3 Keyfiyyət yoxlaması (spec 01, 3.7; plan 04, B10): the checklist from the
@@ -28,7 +28,7 @@ export default async function QualityCheckPage({
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={t("qcTitle")} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={t("qcTitle")} />
       <QcForm
         jobId={job.id}
         items={checklist.map((key) => ({
@@ -54,6 +54,7 @@ export default async function QualityCheckPage({
                 name="dashboard"
                 label={t("dashboardPhoto")}
                 hint={tu("tapToShoot")}
+                missing={t("qcPhotoHint")}
                 required
                 width={390}
                 height={200}

@@ -20,6 +20,7 @@ export function PhotoTile({
   width,
   height,
   existing,
+  missing,
   onPick,
 }: {
   name: string;
@@ -31,6 +32,8 @@ export function PhotoTile({
   width?: number;
   height?: number;
   existing?: string;
+  /** The message when the photo is required and missing, if not the usual "Şəkil çəkin." */
+  missing?: string;
   onPick?: (count: number) => void;
 }) {
   const t = useTranslations("ui");
@@ -57,6 +60,7 @@ export function PhotoTile({
         accept={accept}
         capture="environment"
         required={required}
+        data-missing={missing}
         multiple={multiple}
         onChange={(e) => {
           const files = e.currentTarget.files;

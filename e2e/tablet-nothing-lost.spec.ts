@@ -111,7 +111,7 @@ test("a finding refused for its photo keeps the text, service, parts and ustas",
 
   await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("turbo"));
   await t.button(az.ui.save).click();
-  await expect(page).toHaveURL(new RegExp(`/is/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
   await expect(t.main().getByText("Turbinin dəyişdirilməsi")).toBeVisible();
 
   // Saved, so the next finding starts empty.
@@ -147,7 +147,7 @@ test("the idle lock: the PIN returns to the same screen, with what was typed", a
   await expect(page.getByLabel(az.job.what)).toHaveValue("Sol güzgü sınıb");
   await expect(page.locator("label.tile.done")).toHaveCount(1);
   await t.button(az.ui.save).click();
-  await expect(page).toHaveURL(new RegExp(`/is/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
   await expect(t.main().getByText("Sol güzgü sınıb")).toBeVisible();
 });
 
@@ -173,7 +173,7 @@ test("offline: links and 'Saxla' wait and say why; nothing typed is lost", async
   await expect(page.getByTestId("offline-banner")).toHaveText(az.ui.offline);
 
   // The back link does not leave for the browser's error page.
-  await page.getByRole("link", { name: /IS-\d{4}-\d{6}/ }).click();
+  await page.getByTestId("bar-back").click();
   await expect(page).toHaveURL(new RegExp(`/is/${jobId}/kohne$`));
   await t.button(az.ui.save).click();
   await expect(page).toHaveURL(new RegExp(`/is/${jobId}/kohne$`));

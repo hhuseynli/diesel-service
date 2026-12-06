@@ -8,7 +8,7 @@ import { PhotoTile } from "@/app/_ui/PhotoTile";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { UstaLine } from "@/app/_ui/UstaLine";
 import { saveFindingAction } from "../../../actions";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 import { PartsRows } from "./PartsRows";
 
 // 4.1 Tapıntı əlavə et (spec 01, 3.6): a finding with its mechanic and evidence, the work
@@ -42,7 +42,7 @@ export default async function FindingPage({
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={title} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={title} />
       <main className="frame">
         <form action={saveFindingAction} className="main">
           <input type="hidden" name="jobId" value={job.id} />

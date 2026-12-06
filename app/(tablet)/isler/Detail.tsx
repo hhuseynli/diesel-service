@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/app/_ui/Icon";
 import { durationParts, formatDayTime } from "@/lib/format";
 import type { Bay, JobPanel, PanelCard } from "@/lib/intake/panel";
 import { formenMoves, primaryAction, STEP_OF, STEPS, type Move, type Step } from "@/lib/jobs/board";
+import type { Change } from "@/lib/jobs/changes";
 import { soleLeadServices } from "@/lib/jobs/ustas";
 import { ReasonForm } from "./ReasonForm";
 
@@ -15,6 +16,10 @@ import { ReasonForm } from "./ReasonForm";
 // A reason, when a move needs one, is asked for here, inline, never in a modal. So are the
 // lead usta and whether the services follow him, in the footer, which never scrolls away
 // (plan 04d, D1, C8); each service's ustas change on its own row.
+// It is the job's home (plan 04d, D7): what changed since the formen last looked sits under
+// the header, chips jump to the findings, services and parts, the body shows that it
+// scrolls, and the footer says whom the car waits on and why, or what the failed check
+// found, above the next action (D9). Recording screens come back here.
 
 type Service = JobPanel["services"][number];
 
@@ -59,6 +64,7 @@ export function Detail({
   onClearBay,
   onSwap,
   plateOf,
+  changes,
   bayNote,
 }: {
   card: PanelCard;
@@ -83,6 +89,8 @@ export function Detail({
   /** This car and the one on `bay` change places, as the panel showed them (D2). */
   onSwap: (bay: Bay) => void;
   plateOf: (jobId: string) => string;
+  /** What changed on this car since the formen last looked at it (plan 04d, D9). */
+  changes: Change[];
   /** The bay chosen at intake was taken meanwhile: say so, with the picker open (D3). */
   bayNote: string | null;
 }) {
@@ -90,7 +98,34 @@ export function Detail({
   const tp = useTranslations("job.progress");
   const tps = useTranslations("job.partState");
   const tj = useTranslations("job");
+  const ts = useTranslations("status");
   const td = useTranslations("ui.durationShort");
+  const bodyRef = useRef<HTMLDivElement>(null);
+  // More below the fold: a fade over the body's bottom edge says so (plan 04d, D7).
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const check = () => setMore(body.scrollTop + body.clientHeight < body.scrollHeight - 8);
+    const frame = requestAnimationFrame(check);
+    body.addEventListener("scroll", check, { passive: true });
+    const sizes = new ResizeObserver(check);
+    sizes.observe(body);
+    for (const child of Array.from(body.children)) sizes.observe(child);
+    return () => {
+      cancelAnimationFrame(frame);
+      body.removeEventListener("scroll", check);
+      sizes.disconnect();
+    };
+  }, [detail, card.id]);
+  /** A jump chip: its section to the top of the body, at once under reduced motion. */
+  const jump = (id: string) => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({
+      block: "start",
+      behavior: reduce ? "auto" : "smooth",
+    });
+  };
   // Keyed by car, so another car opens with its pickers closed (the panel itself stays).
   // "bay", or the id of the service whose ustas are open.
   const [pickState, setPickState] = useState<{ id: string; kind: string } | null>(() =>
@@ -121,6 +156,14 @@ export function Detail({
   // Where the board has the car now (the map and the panel agree after each refresh).
   const standsOn = bays.find((b) => b.jobId === card.id) ?? null;
   const open = OPEN_STATUSES.has(card.status);
+  // In repair: the old part and the extra finding sit beside the menu (D7).
+  const repair = card.status === "TEMIRDE";
+  // The failed check: the panel's copy once loaded, the card's meanwhile (D9).
+  const failed = detail
+    ? detail.failedCheck
+    : card.qcFailed
+      ? { notes: card.qcNotes, at: null, usta: null }
+      : null;
   // The panel's own copy is updated at once after a change; the card follows on refresh.
   const lead = detail?.mechanic ?? null;
   const leadName = detail ? (lead?.name ?? null) : card.mechanic;
@@ -203,300 +246,380 @@ export function Detail({
             </li>
           ))}
         </ol>
+        {/* The status itself, not its step: "Hissə gözləyir", not "Təmir" (D9). */}
         <p className="pd-now num">
           {step === 6
-            ? tp(`p${step}`)
-            : t("detail.nowLine", { step: tp(`p${step}`), time: td(d.key, d.values) })}
+            ? ts(card.status)
+            : t("detail.nowLine", { step: ts(card.status), time: td(d.key, d.values) })}
         </p>
+        {changes.length > 0 && (
+          <p className="pd-changes" role="status" data-testid="pd-changes">
+            <Icon name="history" size={16} />
+            <span>
+              {t("changes.line", {
+                list: changes
+                  .map((c) => changeText(c, (k, v) => t(`changes.${k}`, v), ts))
+                  .join(" · "),
+              })}
+            </span>
+          </p>
+        )}
       </div>
 
-      <div className="pd-body">
-        {isNew && (
-          <div className="pd-note" role="status">
-            <p>
-              <strong>{t("detail.newJob", { number: card.number })}</strong>
-              {sticker && <> {t("detail.stickerHint")}</>}
-            </p>
-            {sticker && (
-              <Link className="btn outline sm" href={`/stiker/${sticker}?back=/isler`}>
-                <Icon name="printer" size={20} />
-                {t("detail.printSticker")}
-              </Link>
-            )}
-          </div>
-        )}
-        {odometerFlag && (
-          <div className="pd-note warn" role="alert">
-            <Icon name="warn" size={20} />
-            <p>{tj("odometerFlagged")}</p>
-          </div>
-        )}
-
-        <Row icon="user" label={t("detail.client")}>
-          <span className="pd-row-main">
-            <strong>{detail?.client.name ?? card.client}</strong>
-            {detail?.client.phone && <span className="num muted">{detail.client.phone}</span>}
-          </span>
-          {detail?.client.phone && (
-            <a
-              className="icon-btn"
-              href={`tel:${detail.client.phone.replace(/\s/g, "")}`}
-              aria-label={t("detail.call", { phone: detail.client.phone })}
-            >
-              <Icon name="phone" size={20} />
-            </a>
-          )}
-        </Row>
-
-        <Row icon="wrench" label={t("detail.lead")}>
-          <span className="pd-row-main" data-testid="pd-lead">
-            <strong>{leadName ?? t("card.noUsta")}</strong>
-            {alsoOn.length > 0 && (
-              <span className="muted small">
-                {t("detail.alsoOn", { names: alsoOn.join(", ") })}
-              </span>
-            )}
-          </span>
-          {open && (
-            <button
-              type="button"
-              className="btn sm link-btn"
-              aria-expanded={ask?.kind === "lead" || ask?.kind === "follow"}
-              aria-label={t("detail.changeLead")}
-              onClick={() => onAsk(ask?.kind === "lead" ? null : { kind: "lead" })}
-              // The change is checked against what the panel shows, so it waits for it (D6).
-              disabled={offline || !detail}
-            >
-              {t("detail.reassign")}
-            </button>
-          )}
-        </Row>
-
-        {(bays.length > 0 || card.bay) && (
-          <>
-            <Row icon="map" label={t("detail.bay")}>
-              <span className="pd-row-main">
-                <strong>
-                  {detail?.bay
-                    ? t("detail.bayLine", { code: detail.bay.code, name: detail.bay.name })
-                    : t("detail.noBay")}
-                </strong>
-              </span>
-              {!card.carReleased &&
-                STEP_OF[card.status] < 6 &&
-                card.status !== "TEHVIL_VERILDI" && (
-                  <button
-                    type="button"
-                    className="btn sm link-btn"
-                    aria-expanded={picking === "bay"}
-                    data-testid="bay-change"
-                    onClick={() => setPicking(picking === "bay" ? null : "bay")}
-                    disabled={offline || !detail}
-                  >
-                    {detail?.bay ? t("detail.reassign") : t("detail.setBay")}
-                  </button>
-                )}
-            </Row>
-            {bayNote && !detail?.bay && (
-              <p className="pd-note warn" role="alert" data-testid="bay-taken-note">
-                <Icon name="warn" size={20} />
-                <span>{bayNote}</span>
-              </p>
-            )}
-            {picking === "bay" && (
-              <div
-                id="pd-bays"
-                className="pd-pick pd-bays"
-                role="group"
-                aria-label={t("detail.bay")}
-              >
-                {bays.map((b) => {
-                  const mine = b.jobId === card.id || detail?.bay?.id === b.id;
-                  const kind = tb(b.kind === "LIFT" ? "lift" : "bay");
-                  // Another car's bay: offered too, as a swap that is asked first (D2).
-                  const other = !mine && b.jobId ? b.jobId : null;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className="chip sm pd-bay-chip"
-                      data-taken={other ? "" : undefined}
-                      aria-pressed={mine}
-                      aria-label={
-                        other
-                          ? t("detail.baySwapLabel", { code: b.code, plate: plateOf(other) })
-                          : `${t("detail.bayLine", { code: b.code, name: b.name })}, ${kind}`
-                      }
-                      onClick={() => {
-                        setPicking(null);
-                        if (mine) return;
-                        if (other) onAsk({ kind: "swap", bay: b, other });
-                        else onBay(b.id, detail?.bay?.id ?? null);
-                      }}
-                    >
-                      <strong>{b.code}</strong>
-                      <span className="muted">{other ? plateOf(other) : b.name}</span>
-                      {other && <Icon name="history" size={16} />}
-                    </button>
-                  );
-                })}
-                {(detail?.bay || standsOn) && (
-                  <button
-                    type="button"
-                    className="chip sm"
-                    onClick={() => {
-                      setPicking(null);
-                      onAsk({ kind: "releaseBay" });
-                    }}
-                  >
-                    {t("detail.releaseBay")}
-                  </button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {detail?.complaints && (
-          <Row icon="chat" label={t("detail.complaint")}>
-            <span className="pd-row-main">
-              <span className="pd-quote">{detail.complaints}</span>
+      <nav className="pd-jump" aria-label={t("jump.label")}>
+        {(
+          [
+            ["findings", "pd-sec-findings", detail?.findings.length ?? card.findings],
+            ["services", "pd-sec-services", detail?.services.length],
+            ["parts", "pd-sec-parts", detail?.parts.length],
+          ] as const
+        ).map(([key, id, n]) => (
+          <button key={key} type="button" data-testid={`jump-${key}`} onClick={() => jump(id)}>
+            <span>
+              {t(`jump.${key}`)}
+              {n !== undefined && <span className="num muted">{n}</span>}
             </span>
-          </Row>
-        )}
+          </button>
+        ))}
+      </nav>
 
-        <Section title={t("detail.findings")} count={detail?.findings.length}>
-          {detail && detail.findings.length === 0 && (
-            <p className="muted small">{t("detail.noFindings")}</p>
-          )}
-          {detail?.findings.map((f) => (
-            <div key={f.id} className="pd-finding">
-              <p>{f.description}</p>
-              <p className="muted small">{f.mechanic}</p>
-              {f.photoIds.length > 0 && (
-                <span className="pd-thumbs">
-                  {f.photoIds.slice(0, 4).map((id, i) => (
-                    // eslint-disable-next-line @next/next/no-img-element -- served by /fayl
-                    <img
-                      key={`${i}-${id}`}
-                      src={photoSrc(id)}
-                      alt={t("detail.findingPhoto")}
-                      loading="lazy"
-                    />
-                  ))}
-                  {f.photoIds.length > 4 && (
-                    <span className="pd-more num">
-                      {t("detail.morePhotos", { n: f.photoIds.length - 4 })}
-                    </span>
-                  )}
-                </span>
+      <div className="pd-body-wrap" data-more={more || undefined}>
+        <div className="pd-body" ref={bodyRef} data-testid="pd-body">
+          {isNew && (
+            <div className="pd-note" role="status">
+              <p>
+                <strong>{t("detail.newJob", { number: card.number })}</strong>
+                {sticker && <> {t("detail.stickerHint")}</>}
+              </p>
+              {sticker && (
+                <Link
+                  className="btn outline sm"
+                  href={`/stiker/${sticker}?back=${encodeURIComponent(`/isler?id=${card.id}`)}`}
+                >
+                  <Icon name="printer" size={20} />
+                  {t("detail.printSticker")}
+                </Link>
               )}
             </div>
-          ))}
-        </Section>
+          )}
+          {odometerFlag && (
+            <div className="pd-note warn" role="alert">
+              <Icon name="warn" size={20} />
+              <p>{tj("odometerFlagged")}</p>
+            </div>
+          )}
 
-        {detail && detail.services.length > 0 && (
-          <Section title={t("detail.services")} count={detail.services.length}>
-            <ul className="pd-list">
-              {detail.services.map((s) => {
-                const on = new Set(s.ustas.map((u) => u.id));
-                const editing = picking === s.id;
-                return (
-                  <li key={s.id} className="pd-service" data-testid="pd-service">
-                    <span className="pd-service-row">
-                      <span className="pd-service-text">
-                        <span>{s.description}</span>
-                        <span className="muted small" data-testid="service-ustas">
-                          {s.ustas.map((u) => u.name).join(", ") || t("detail.noServiceUsta")}
-                        </span>
-                      </span>
-                      {open && (
-                        <button
-                          type="button"
-                          className="btn sm link-btn"
-                          aria-expanded={editing}
-                          aria-label={t("detail.serviceUstas", { service: s.description })}
-                          onClick={() => setPicking(editing ? null : s.id)}
-                          disabled={offline}
-                        >
-                          <Icon name="users" size={18} />
-                          {t("detail.ustasToggle")}
-                        </button>
-                      )}
-                    </span>
-                    {editing && (
-                      <span
-                        id={`pd-ustas-${s.id}`}
-                        className="pd-pick pd-service-pick"
-                        role="group"
-                        aria-label={t("detail.serviceUstas", { service: s.description })}
+          <Row icon="user" label={t("detail.client")}>
+            <span className="pd-row-main">
+              <strong>{detail?.client.name ?? card.client}</strong>
+              {detail?.client.phone && <span className="num muted">{detail.client.phone}</span>}
+            </span>
+            {detail?.client.phone && (
+              <a
+                className="icon-btn"
+                href={`tel:${detail.client.phone.replace(/\s/g, "")}`}
+                aria-label={t("detail.call", { phone: detail.client.phone })}
+              >
+                <Icon name="phone" size={20} />
+              </a>
+            )}
+          </Row>
+
+          <Row icon="wrench" label={t("detail.lead")}>
+            <span className="pd-row-main" data-testid="pd-lead">
+              <strong>{leadName ?? t("card.noUsta")}</strong>
+              {alsoOn.length > 0 && (
+                <span className="muted small">
+                  {t("detail.alsoOn", { names: alsoOn.join(", ") })}
+                </span>
+              )}
+            </span>
+            {open && (
+              <button
+                type="button"
+                className="btn sm link-btn"
+                aria-expanded={ask?.kind === "lead" || ask?.kind === "follow"}
+                aria-label={t("detail.changeLead")}
+                onClick={() => onAsk(ask?.kind === "lead" ? null : { kind: "lead" })}
+                // The change is checked against what the panel shows, so it waits for it (D6).
+                disabled={offline || !detail}
+              >
+                {t("detail.reassign")}
+              </button>
+            )}
+          </Row>
+
+          {(bays.length > 0 || card.bay) && (
+            <>
+              <Row icon="map" label={t("detail.bay")}>
+                <span className="pd-row-main">
+                  <strong>
+                    {detail?.bay
+                      ? t("detail.bayLine", { code: detail.bay.code, name: detail.bay.name })
+                      : t("detail.noBay")}
+                  </strong>
+                </span>
+                {!card.carReleased &&
+                  STEP_OF[card.status] < 6 &&
+                  card.status !== "TEHVIL_VERILDI" && (
+                    <button
+                      type="button"
+                      className="btn sm link-btn"
+                      aria-expanded={picking === "bay"}
+                      data-testid="bay-change"
+                      onClick={() => setPicking(picking === "bay" ? null : "bay")}
+                      disabled={offline || !detail}
+                    >
+                      {detail?.bay ? t("detail.reassign") : t("detail.setBay")}
+                    </button>
+                  )}
+              </Row>
+              {bayNote && !detail?.bay && (
+                <p className="pd-note warn" role="alert" data-testid="bay-taken-note">
+                  <Icon name="warn" size={20} />
+                  <span>{bayNote}</span>
+                </p>
+              )}
+              {picking === "bay" && (
+                <div
+                  id="pd-bays"
+                  className="pd-pick pd-bays"
+                  role="group"
+                  aria-label={t("detail.bay")}
+                >
+                  {bays.map((b) => {
+                    const mine = b.jobId === card.id || detail?.bay?.id === b.id;
+                    const kind = tb(b.kind === "LIFT" ? "lift" : "bay");
+                    // Another car's bay: offered too, as a swap that is asked first (D2).
+                    const other = !mine && b.jobId ? b.jobId : null;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className="chip sm pd-bay-chip"
+                        data-taken={other ? "" : undefined}
+                        aria-pressed={mine}
+                        aria-label={
+                          other
+                            ? t("detail.baySwapLabel", { code: b.code, plate: plateOf(other) })
+                            : `${t("detail.bayLine", { code: b.code, name: b.name })}, ${kind}`
+                        }
+                        onClick={() => {
+                          setPicking(null);
+                          if (mine) return;
+                          if (other) onAsk({ kind: "swap", bay: b, other });
+                          else onBay(b.id, detail?.bay?.id ?? null);
+                        }}
                       >
-                        {mechanics.map((m) => {
-                          const pressed = on.has(m.id);
-                          // A service keeps one usta at least (U1): the last one stays.
-                          const last = pressed && on.size === 1;
-                          return (
-                            <button
-                              key={m.id}
-                              type="button"
-                              className="chip sm"
-                              aria-pressed={pressed}
-                              disabled={offline || last}
-                              title={last ? t("detail.lastUsta") : undefined}
-                              onClick={() =>
-                                pressed
-                                  ? onAsk({ kind: "removeUsta", service: s, usta: m })
-                                  : onServiceUstas(s, [...on, m.id], "")
-                              }
-                            >
-                              <Icon name={pressed ? "check" : "plus"} size={16} stroke={2.4} />
-                              {m.name}
-                            </button>
-                          );
-                        })}
+                        <strong>{b.code}</strong>
+                        <span className="muted">{other ? plateOf(other) : b.name}</span>
+                        {other && <Icon name="history" size={16} />}
+                      </button>
+                    );
+                  })}
+                  {(detail?.bay || standsOn) && (
+                    <button
+                      type="button"
+                      className="chip sm"
+                      onClick={() => {
+                        setPicking(null);
+                        onAsk({ kind: "releaseBay" });
+                      }}
+                    >
+                      {t("detail.releaseBay")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {["HAZIR", "ODENILDI", "TEHVIL_VERILDI"].includes(card.status) && (
+            // Paid and unpaid look different, by icon and words (plan 04d, D8).
+            <Row icon="cash" label={t("detail.payment")}>
+              <span className="pd-row-main" data-testid="pd-payment">
+                {card.status === "ODENILDI" ? (
+                  <strong className="pay paid">
+                    <Icon name="ok" size={18} />
+                    {t("detail.paid")}
+                  </strong>
+                ) : (
+                  <>
+                    <strong className="pay unpaid">
+                      <Icon name="warn" size={18} />
+                      {t("detail.unpaid")}
+                    </strong>
+                    <span className="muted small">{t("detail.unpaidSub")}</span>
+                  </>
+                )}
+              </span>
+            </Row>
+          )}
+
+          {detail?.complaints && (
+            <Row icon="chat" label={t("detail.complaint")}>
+              <span className="pd-row-main">
+                <span className="pd-quote">{detail.complaints}</span>
+              </span>
+            </Row>
+          )}
+
+          <Section
+            id="pd-sec-findings"
+            title={t("detail.findings")}
+            count={detail?.findings.length}
+          >
+            {detail && detail.findings.length === 0 && (
+              <p className="muted small">{t("detail.noFindings")}</p>
+            )}
+            {detail?.findings.map((f) => (
+              <div key={f.id} className="pd-finding">
+                <p>{f.description}</p>
+                <p className="muted small">{f.mechanic}</p>
+                {f.photoIds.length > 0 && (
+                  <span className="pd-thumbs">
+                    {f.photoIds.slice(0, 4).map((id, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element -- served by /fayl
+                      <img
+                        key={`${i}-${id}`}
+                        src={photoSrc(id)}
+                        alt={t("detail.findingPhoto")}
+                        loading="lazy"
+                      />
+                    ))}
+                    {f.photoIds.length > 4 && (
+                      <span className="pd-more num">
+                        {t("detail.morePhotos", { n: f.photoIds.length - 4 })}
                       </span>
                     )}
-                  </li>
-                );
-              })}
-            </ul>
+                  </span>
+                )}
+              </div>
+            ))}
           </Section>
-        )}
 
-        <Section title={t("detail.parts")} count={detail?.parts.length}>
-          {detail && detail.parts.length === 0 && (
-            <p className="muted small">{t("detail.noParts")}</p>
-          )}
-          {detail && detail.parts.length > 0 && (
-            <ul className="pd-list">
-              {detail.parts.map((p) => (
-                <li key={p.id} className="pd-part">
-                  <span>{p.description}</span>
-                  <span className={p.status === "MATCHED" ? "pill green" : "pill"}>
-                    {tps(p.status)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
+          <Section
+            id="pd-sec-services"
+            title={t("detail.services")}
+            count={detail?.services.length}
+          >
+            {detail && detail.services.length === 0 && (
+              <p className="muted small">{t("detail.noServices")}</p>
+            )}
+            {detail && detail.services.length > 0 && (
+              <ul className="pd-list">
+                {detail.services.map((s) => {
+                  const on = new Set(s.ustas.map((u) => u.id));
+                  const editing = picking === s.id;
+                  return (
+                    <li key={s.id} className="pd-service" data-testid="pd-service">
+                      <span className="pd-service-row">
+                        <span className="pd-service-text">
+                          <span>{s.description}</span>
+                          <span className="muted small" data-testid="service-ustas">
+                            {s.ustas.map((u) => u.name).join(", ") || t("detail.noServiceUsta")}
+                          </span>
+                        </span>
+                        {open && (
+                          <button
+                            type="button"
+                            className="btn sm link-btn"
+                            aria-expanded={editing}
+                            aria-label={t("detail.serviceUstas", { service: s.description })}
+                            onClick={() => setPicking(editing ? null : s.id)}
+                            disabled={offline}
+                          >
+                            <Icon name="users" size={18} />
+                            {t("detail.ustasToggle")}
+                          </button>
+                        )}
+                      </span>
+                      {editing && (
+                        <span
+                          id={`pd-ustas-${s.id}`}
+                          className="pd-pick pd-service-pick"
+                          role="group"
+                          aria-label={t("detail.serviceUstas", { service: s.description })}
+                        >
+                          {mechanics.map((m) => {
+                            const pressed = on.has(m.id);
+                            // A service keeps one usta at least (U1): the last one stays.
+                            const last = pressed && on.size === 1;
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                className="chip sm"
+                                aria-pressed={pressed}
+                                disabled={offline || last}
+                                title={last ? t("detail.lastUsta") : undefined}
+                                onClick={() =>
+                                  pressed
+                                    ? onAsk({ kind: "removeUsta", service: s, usta: m })
+                                    : onServiceUstas(s, [...on, m.id], "")
+                                }
+                              >
+                                <Icon name={pressed ? "check" : "plus"} size={16} stroke={2.4} />
+                                {m.name}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Section>
 
-        {detail && (
-          <details className="pd-history">
-            <summary>{t("detail.stepper")}</summary>
-            <ol>
-              {detail.events.map((e, i) => (
-                <li key={i}>
-                  <span>{tp(`p${STEP_OF[e.to]}`)}</span>
+          <Section id="pd-sec-parts" title={t("detail.parts")} count={detail?.parts.length}>
+            {detail && detail.parts.length === 0 && (
+              <p className="muted small">{t("detail.noParts")}</p>
+            )}
+            {detail && detail.parts.length > 0 && (
+              <ul className="pd-list">
+                {detail.parts.map((p) => (
+                  <li key={p.id} className="pd-part">
+                    <span>{p.description}</span>
+                    <span className={p.status === "MATCHED" ? "pill green" : "pill"}>
+                      {tps(p.status)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          {detail && (
+            // Each status with the reason typed for it, not only its step (plan 04d, D9); the
+            // last change, who and when, on the summary line.
+            <details className="pd-history" data-testid="pd-history">
+              <summary>
+                <span>{t("detail.stepper")}</span>
+                {last && (
                   <span className="muted small num">
-                    {t("detail.eventLine", { at: formatDayTime(e.at), by: e.by })}
+                    {t("detail.lastChange", { who: last.by, at: formatDayTime(last.at) })}
                   </span>
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
-        {!detail && <p className="muted small pd-loading">{t("detail.loading")}</p>}
+                )}
+              </summary>
+              <ol>
+                {detail.events.map((e, i) => (
+                  <li key={i}>
+                    <span className="pd-ev">
+                      <span>{ts(e.to)}</span>
+                      {e.reason && <span className="pd-ev-reason">{e.reason}</span>}
+                    </span>
+                    <span className="muted small num">
+                      {t("detail.eventLine", { at: formatDayTime(e.at), by: e.by })}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+          {!detail && <p className="muted small pd-loading">{t("detail.loading")}</p>}
+        </div>
       </div>
 
       <footer className="pd-foot">
@@ -569,17 +692,61 @@ export function Detail({
           />
         ) : (
           <>
+            {failed && (
+              <div className="pd-failed" data-testid="pd-failed">
+                <Icon name="error" size={20} />
+                <span>
+                  <strong>{t("detail.failedCheck")}</strong>
+                  <span className="pd-failed-notes">
+                    {failed.notes || t("detail.failedCheckNoNotes")}
+                  </span>
+                  {failed.at && (
+                    <span className="muted small num">
+                      {t("detail.failedCheckLine", {
+                        at: formatDayTime(failed.at),
+                        usta: failed.usta ?? t("card.noUsta"),
+                      })}
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
             <PrimaryAction
               primary={primary}
               jobId={card.id}
               offline={offline}
+              reason={card.status === "HISSE_GOZLEYIR" ? card.statusReason : null}
               onMove={(m) => (m.kind === "reason" ? onAsk({ kind: "move", move: m }) : onMove(m))}
             />
             <div className="pd-foot-row">
+              {repair && (
+                // During repair the old part and the extra finding are actions of their own,
+                // not hidden in the menu (plan 04d, D7; C7; R7).
+                <>
+                  <Link
+                    className="btn sm outline"
+                    href={`/is/${card.id}/kohne`}
+                    data-testid="quick-removed"
+                  >
+                    {t("detail.removedPart")}
+                  </Link>
+                  <Link
+                    className="btn sm outline"
+                    href={`/is/${card.id}/tapinti`}
+                    data-testid="quick-finding"
+                  >
+                    {t("detail.extraFinding")}
+                  </Link>
+                </>
+              )}
               <details className="pd-menu">
-                <summary className="btn sm neutral">
+                <summary
+                  className="btn sm neutral"
+                  data-testid="more"
+                  aria-label={repair ? t("detail.more") : undefined}
+                >
                   <Icon name="dots" size={20} />
-                  {t("detail.more")}
+                  {!repair && t("detail.more")}
                 </summary>
                 <div
                   className="pd-menu-list"
@@ -603,16 +770,13 @@ export function Detail({
                       </button>
                     ),
                   )}
-                  {open && primary.kind !== "addFinding" && (
+                  {open && !repair && primary.kind !== "addFinding" && (
                     <Link href={`/is/${card.id}/tapinti`}>{t("moves.addFinding")}</Link>
-                  )}
-                  {card.status === "TEMIRDE" && (
-                    <Link href={`/is/${card.id}/kohne`}>{t("detail.removedPart")}</Link>
                   )}
                   <Link href={`/is/${card.id}`}>{t("detail.fullCard")}</Link>
                   {detail && card.status !== "BAGLANDI" && (
                     <Link
-                      href={`/stiker/yeni?v=${detail.vehicleId}&back=${encodeURIComponent("/isler")}`}
+                      href={`/stiker/yeni?v=${detail.vehicleId}&back=${encodeURIComponent(`/isler?id=${card.id}`)}`}
                     >
                       {t("detail.reprint")}
                     </Link>
@@ -625,12 +789,6 @@ export function Detail({
                 </div>
               </details>
             </div>
-            {last && (
-              <p className="pd-last muted small">
-                <Icon name="clock" size={16} />
-                {t("detail.lastChange", { who: last.by, at: formatDayTime(last.at) })}
-              </p>
-            )}
           </>
         )}
       </footer>
@@ -642,11 +800,14 @@ function PrimaryAction({
   primary,
   jobId,
   offline,
+  reason,
   onMove,
 }: {
   primary: ReturnType<typeof primaryAction>;
   jobId: string;
   offline: boolean;
+  /** Why the car waits, as typed for "Hissə gözlənilir" (plan 04d, D9). */
+  reason: string | null;
   onMove: (move: Move) => void;
 }) {
   const t = useTranslations("panel");
@@ -683,7 +844,13 @@ function PrimaryAction({
       <Icon name="hourglass" size={22} />
       <span>
         <strong>{t(`wait.${primary.on}`)}</strong>
-        <span className="muted small">{t(`waitSub.${primary.on}`)}</span>
+        {reason && (
+          <span className="pd-wait-reason" data-testid="wait-reason">
+            {t("detail.reasonLine", { reason })}
+          </span>
+        )}
+        {/* The reason says more than the general hint; one of them is enough. */}
+        {!reason && <span className="muted small">{t(`waitSub.${primary.on}`)}</span>}
       </span>
       {primary.then && (
         <button
@@ -862,16 +1029,18 @@ function Row({ icon, label, children }: { icon: IconName; label: string; childre
 }
 
 function Section({
+  id,
   title,
   count,
   children,
 }: {
+  id: string;
   title: string;
   count?: number;
   children: ReactNode;
 }) {
   return (
-    <section className="pd-section">
+    <section className="pd-section" id={id}>
       <h3>
         {title}
         {count !== undefined && count > 0 && <span className="num muted"> {count}</span>}
@@ -894,4 +1063,30 @@ function reachedSteps(detail: JobPanel | null): Partial<Record<Step, string>> {
 /** An attachment by id; the dev fixture passes inline images instead (K13). */
 function photoSrc(id: string): string {
   return id.startsWith("data:") ? id : `/fayl/${id}`;
+}
+
+/** One change since the formen last looked, in words (plan 04d, D9). */
+function changeText(
+  c: Change,
+  tc: (key: string, values?: Record<string, string | number>) => string,
+  ts: (status: string) => string,
+): string {
+  switch (c.kind) {
+    case "new":
+      return tc("new");
+    case "status":
+      return tc("status", { from: ts(c.from), to: ts(c.to) });
+    case "usta":
+      return c.to ? tc("usta", { to: c.to }) : tc("ustaNone");
+    case "bay":
+      return c.to ? tc("bay", { to: c.to }) : tc("bayNone");
+    case "findings":
+      return tc("findings", { n: c.added });
+    case "held":
+      return c.on ? tc("held") : tc("released");
+    case "checked":
+      return tc("checked");
+    case "qcFailed":
+      return tc("qcFailed");
+  }
 }

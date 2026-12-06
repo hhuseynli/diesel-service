@@ -126,7 +126,8 @@ test("a step that needs a reason asks for it in the panel; keyboard opens and cl
   await card().focus();
   await page.keyboard.press("Enter");
   await expect(detail()).toBeVisible();
-  await detail().getByText(az.panel.detail.more).click();
+  // In repair the menu is the "⋯" beside "Köhnə hissə" and "Əlavə tapıntı" (plan 04d, D7).
+  await detail().getByTestId("more").click();
   await detail().getByRole("button", { name: az.panel.moves.waitForParts }).click();
   const reason = detail().getByLabel(az.panel.reason.title.waitForParts);
   await expect(reason).toBeFocused();
@@ -154,7 +155,9 @@ test("dropping on Hazır opens the quality check; Hazır back to Təmir asks why
   for (const label of Object.values(az.job.check)) await page.getByLabel(label).check();
   await page.getByLabel(az.job.dashboardPhoto, { exact: true }).setInputFiles(photo("dashboard"));
   await t.button(az.job.qcPass).click();
-  await t.status("HAZIR");
+  // Back on the board, the card open (plan 04d, D7).
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
+  await t.cardStatus(jobId, "HAZIR");
 
   // A step back is a drag too, and the panel asks for its reason before anything moves.
   await page.goto("/isler");

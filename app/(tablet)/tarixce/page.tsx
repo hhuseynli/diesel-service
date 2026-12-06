@@ -9,24 +9,33 @@ import { ListTop } from "../_pos/ListTop";
 import { Shell } from "../_pos/Shell";
 
 // Tarixçə (plan 04c, K12): jobs whose car has left, closed or cancelled, newest first; by
-// job number, VIN or plate. Each opens its full job card.
+// job number, VIN or plate. Each opens its full job card. `?gun=bu-gun` is the board's
+// "Bu gün təhvil": only the cars that left today, the ones the board counted (plan 04d, D9).
 
 export default async function HistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; gun?: string }>;
 }) {
   await requireSessionUser();
-  const { q = "" } = await searchParams;
-  const rows = await jobHistoryList(getDb(), q);
+  const { q = "", gun } = await searchParams;
+  const today = gun === "bu-gun";
+  const rows = await jobHistoryList(getDb(), q, { today });
   const t = await getTranslations("panel.lists");
   const tc = await getTranslations("panel.card");
   return (
     <Shell active="history">
-      <ListTop title={t("history")} q={q} action="/tarixce" />
+      <ListTop title={today ? t("today") : t("history")} q={q} action="/tarixce" />
       <div className="plist">
+        {today && (
+          <p className="plist-scope">
+            <Link href="/tarixce" className="link-btn">
+              {t("allHistory")}
+            </Link>
+          </p>
+        )}
         {rows.length === 0 ? (
-          <p className="muted">{t("none")}</p>
+          <p className="muted">{today ? t("noneToday") : t("none")}</p>
         ) : (
           <table className="ptable">
             <thead>
@@ -41,7 +50,7 @@ export default async function HistoryPage({
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} data-testid="history-row">
                   <td className="mono">
                     <Link href={`/is/${r.id}`}>{r.number}</Link>
                   </td>

@@ -7,7 +7,7 @@ import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { Notice } from "@/app/_ui/Notice";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { serviceMechanicsAction } from "../../../actions";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 
 // The ustas on one service (plan 04b, U1): ticked ones stay or join, the others come off
 // with a reason. Until HAZIR; the database refuses it after. A refusal keeps the chips and
@@ -29,7 +29,7 @@ export default async function ServiceUstasPage({
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={t("ustasTitle")} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={t("ustasTitle")} />
       <main className="frame">
         <form
           action={serviceMechanicsAction}

@@ -21,6 +21,8 @@ export function ValidationMessages() {
     const message = (el: Field): string => {
       const v = el.validity;
       if (v.valueMissing) {
+        // A screen may say more than "fill this in": what is missing, and why (D9).
+        if (el.dataset.missing) return el.dataset.missing;
         if (el.type === "file") return t("photo");
         if (el.type === "radio") return t("choose");
         if (el.type === "checkbox") return t("tick");

@@ -14,6 +14,7 @@ import { isUuid } from "@/lib/db/uuid";
 import { FileRejectedError } from "@/lib/files";
 import {
   AssignmentChangedError,
+  CheckNotesRequiredError,
   setServiceMechanics,
   assignMechanic,
   checkOdometer,
@@ -68,6 +69,7 @@ function errorKey(e: unknown): string {
   if (e instanceof FindingRequiredError) return "findingRequired";
   if (e instanceof FindingPhotoRequiredError) return "findingNeedsPhoto";
   if (e instanceof DispositionRequiredError) return "chooseDisposition";
+  if (e instanceof CheckNotesRequiredError) return "qcNotesRequired";
   if (e instanceof DbGuardError) return "conditionsMissing";
   if (e instanceof ClientInputError) return "invalidInput";
   return "generic";
@@ -81,6 +83,14 @@ function withError(back: string, key: string): string {
 function intakeBack(form: FormData): string {
   const back = text(form, "back");
   return /^\/qebul\?[\w=&%.+-]*$/.test(back) ? back : "/qebul";
+}
+
+/**
+ * The board with the job's card open (plan 04d, D7): every recording screen returns there,
+ * and `ok` says what was saved, once, in the panel.
+ */
+function toPanel(jobId: string, ok: string, extra = ""): string {
+  return `/isler?id=${jobId}&ok=${ok}${extra}`;
 }
 
 /** A job id from a form, as a path segment that cannot leave /is/. */
@@ -315,7 +325,7 @@ export async function saveFindingAction(form: FormData) {
       })),
     });
   });
-  redirect(`/is/${jobId}`);
+  redirect(toPanel(jobId, findingId ? "findingFixed" : "finding"));
 }
 
 /**
@@ -325,12 +335,12 @@ export async function saveFindingAction(form: FormData) {
 export async function serviceMechanicsAction(form: FormData) {
   const jobId = jobIdOf(form);
   const serviceId = text(form, "serviceId");
-  if (!isUuid(serviceId)) redirect(`/is/${jobId}`);
+  if (!isUuid(serviceId)) redirect(`/isler?id=${jobId}`);
   const back = `/is/${jobId}/ustalar?s=${serviceId}`;
   const ids = form.getAll("mechanicId").map(String).filter(isUuid);
   const expected = form.getAll("expectedMechanicId").map(String).filter(isUuid);
   await act(back, (tx) => setServiceMechanics(tx, serviceId, ids, text(form, "reason"), expected));
-  redirect(`/is/${jobId}`);
+  redirect(toPanel(jobId, "ustas"));
 }
 
 /** The job card's "Ustanı dəyiş": refused if another tablet changed the usta since (D6). */
@@ -375,27 +385,32 @@ export async function removedPartAction(form: FormData) {
       mechanicId: text(form, "mechanicId") || undefined,
     });
   });
-  redirect(`/is/${jobId}`);
+  redirect(toPanel(jobId, "removedPart"));
 }
 
-/** 5.3 Keyfiyyət yoxlaması: "Uğurlu: Hazır et" or "Uğursuz: təmirdə qalsın". */
+/**
+ * 5.3 Keyfiyyət yoxlaması: "Uğurlu: Hazır et" or "Uğursuz: təmirdə qalsın". A failed
+ * check says what failed (plan 04d, D9); the dashboard photo is required either way, until
+ * the client decides otherwise (an open question).
+ */
 export async function qualityCheckAction(form: FormData) {
   const jobId = jobIdOf(form);
   const back = `/is/${jobId}/yoxlama`;
   const passed = await act(back, async (tx) => {
     await requirePermission(tx, "RECORD_INSPECTION");
     const photo = await fileBytes(form.get("dashboard"));
-    if (!photo) redirect(withError(back, "photosMissing"));
+    if (!photo) redirect(withError(back, "qcPhotoMissing"));
     const { id } = await storeAttachment(tx, photo);
     const items = Object.fromEntries(form.getAll("items").map((i) => [String(i), true]));
     return qualityCheck(tx, jobId, {
       items,
       dashboardPhotoId: id,
       mechanicId: text(form, "mechanicId") || undefined,
+      notes: text(form, "notes"),
       failed: text(form, "result") === "fail",
     });
   });
-  redirect(`/is/${jobId}${passed ? "" : "?qc=0"}`);
+  redirect(toPanel(jobId, passed ? "qcPassed" : "qcFailed"));
 }
 
 /** 6.1 Təhvil-Təslim: the act is numbered and signed by the person collecting the car. */
@@ -404,7 +419,7 @@ export async function handOverAction(form: FormData) {
   const back = `/is/${jobId}/tehvil`;
   const signature = dataUrlBytes(text(form, "signature"));
   if (!signature) redirect(withError(back, "signatureMissing"));
-  await act(back, async (tx) => {
+  const { number } = await act(back, async (tx) => {
     await requirePermission(tx, "RECORD_INSPECTION");
     const sig = await storeAttachment(tx, signature);
     return handOver(tx, jobId, {
@@ -413,7 +428,7 @@ export async function handOverAction(form: FormData) {
       signatureAttachmentId: sig.id,
     });
   });
-  redirect(`/is/${jobId}`);
+  redirect(toPanel(jobId, "handedOver", `&akt=${encodeURIComponent(number)}`));
 }
 
 /**
@@ -432,10 +447,11 @@ export async function cancelJobAction(form: FormData) {
   redirect(`/is/${jobId}`);
 }
 
-/** A screen to return to: a job card or an intake step, never another site. */
+/** A screen to return to: a job's panel or card, or an intake step, never another site. */
 function screenBack(form: FormData): string {
   const back = text(form, "back");
   if (/^\/is\/[0-9a-f-]{36}$/.test(back)) return back;
+  if (/^\/isler\?id=[0-9a-f-]{36}$/.test(back)) return back;
   return /^\/qebul\?[\w=&%.+-]*$/.test(back) ? back : "/isler";
 }
 

@@ -24,11 +24,14 @@ import {
   LANE_OF,
   LANES,
   matches,
+  thresholdsOf,
   timerTone,
+  waitingOn,
   type Filter,
   type Lane,
   type Move,
 } from "@/lib/jobs/board";
+import { changed, changesSince, seenOf, type Change, type Seen } from "@/lib/jobs/changes";
 import type { JobStatus } from "@/lib/jobs/types";
 import { bayOf, moveOnMap, swapChanges, type BayChange } from "@/lib/workshop/map";
 import {
@@ -71,7 +74,37 @@ const UNDO_MS = 8000;
 
 /** What makes a card "changed elsewhere" for the one-time highlight (K10). */
 const signature = (c: PanelCard) =>
-  [c.status, c.since, c.mechanic, c.bay, c.findings, c.checked, c.held].join("|");
+  [c.status, c.since, c.mechanic, c.bay, c.findings, c.checked, c.held, c.qcFailed].join("|");
+
+/** What a recording screen saved, said once when the board opens on its car (plan 04d, D7). */
+export type Saved = {
+  kind:
+    "finding" | "findingFixed" | "ustas" | "removedPart" | "qcPassed" | "qcFailed" | "handedOver";
+  akt: string | null;
+};
+
+// What the formen last saw of each car, kept on this tablet (plan 04d, D9): the board marks
+// a car that changed since, and its panel lists what changed. Browser storage only; nothing
+// is sent, and an empty store (a new tablet, cleared data) means "nothing changed yet".
+const SEEN_KEY = "ds-board-seen";
+type SeenMap = Record<string, Seen>;
+
+function readSeen(): SeenMap | null {
+  try {
+    const raw = localStorage.getItem(SEEN_KEY);
+    return raw ? (JSON.parse(raw) as SeenMap) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSeen(seen: SeenMap) {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+  } catch {
+    // Private mode or a full store: the marks last until the page closes.
+  }
+}
 
 export function Board({
   initial,
@@ -81,6 +114,7 @@ export function Board({
   sticker,
   odometerFlag,
   bayTaken,
+  saved,
   fixturePanels,
 }: {
   initial: BoardData;
@@ -94,6 +128,8 @@ export function Board({
   odometerFlag: boolean;
   /** The bay chosen at intake, taken by another car meanwhile (plan 04d, D3). */
   bayTaken: string | null;
+  /** A recording screen saved something for `openJob` and came back (plan 04d, D7). */
+  saved: Saved | null;
   /** Development fixtures (K13): panels come with the data, nothing refreshes or saves. */
   fixturePanels: Record<string, JobPanel> | null;
 }) {
@@ -114,12 +150,19 @@ export function Board({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [flash, setFlash] = useState<Set<string>>(() => new Set(openJob ? [openJob] : []));
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // What the formen last saw of each car (null until read from the tablet), and what had
+  // changed on the open car when he opened it, plus what changed while it stayed open.
+  const [seen, setSeen] = useState<SeenMap | null>(null);
+  const [opened, setOpened] = useState<{ id: string; changes: Change[] } | null>(null);
   const online = useOnline();
   const [unreachable, setUnreachable] = useState(false);
   const offline = !online || unreachable;
   const [announcement, setAnnouncement] = useState("");
 
   const shellRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  // The strip scrolls sideways when it does not fit; a fade at its edge then says so (D9).
+  const [stripMore, setStripMore] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   // A finger (or mouse button) is down anywhere on the panel: refreshes wait (K10).
   const pressed = useRef(false);
@@ -132,6 +175,7 @@ export function Board({
   const mine = useRef(new Map<string, number>());
   const moveSeq = useRef(0);
   const flip = useRef<Map<string, DOMRect> | null>(null);
+  const seenRef = useRef<SeenMap | null>(null);
   const toastSeq = useRef(0);
   const performRef = useRef<
     ((card: PanelCard, move: Move, reason?: string, dropped?: DOMRect) => Promise<void>) | null
@@ -147,7 +191,9 @@ export function Board({
     const out = new Map<string, CardView>();
     for (const card of data.cards) {
       const minutes = card.minutesInStatus + elapsed;
-      const tone = timerTone(minutes, inWorkshop(card.status, card.carReleased), data.thresholds);
+      const onSite = inWorkshop(card.status, card.carReleased);
+      // Each lane has its own amber and red (plan 04d, D4).
+      const tone = timerTone(minutes, onSite, thresholdsOf(card.status, data.thresholds));
       const flags = cardFlags({
         status: card.status,
         findings: card.findings,
@@ -158,9 +204,24 @@ export function Board({
         // "Boksda deyil" exists only once bays are set up (plan 04d, D3).
         onBay: data.bays.length > 0 ? card.bay !== null : null,
         carReleased: card.carReleased,
+        qcFailed: card.qcFailed,
       });
       const dup = card.plate !== null && (plates.get(card.plate) ?? 0) > 1;
-      out.set(card.id, { card, flags, tone, minutes, vinTail: dup ? card.vin.slice(-6) : null });
+      // Whom it waits on, beside its timer, and why: the parts reason or the failed check.
+      const note = card.qcFailed
+        ? { kind: "qc" as const, text: card.qcNotes }
+        : card.status === "HISSE_GOZLEYIR" && card.statusReason
+          ? { kind: "parts" as const, text: card.statusReason }
+          : null;
+      out.set(card.id, {
+        card,
+        flags,
+        tone,
+        minutes,
+        vinTail: dup ? card.vin.slice(-6) : null,
+        waitOn: onSite ? waitingOn(card) : null,
+        note,
+      });
     }
     return out;
   }, [data, elapsed]);
@@ -193,6 +254,14 @@ export function Board({
   const selected = selectedId ? (views.get(selectedId) ?? null) : null;
   const detail = selected ? ((fixturePanels ?? panels)[selected.card.id] ?? null) : null;
   const noMatches = needle !== "" && lanes.every((c) => c.cards.length === 0);
+  // Cars that changed since the formen last looked at them (plan 04d, D9).
+  const unseen = useMemo(
+    () =>
+      new Set(
+        seen ? data.cards.filter((c) => changed(seen[c.id], seenOf(c))).map((c) => c.id) : [],
+      ),
+    [seen, data.cards],
+  );
 
   // --- Effects ------------------------------------------------------------------------
 
@@ -229,13 +298,13 @@ export function Board({
         moved,
         [...pendingBays.current].map(([jobId, to]) => ({ jobId, to })),
       );
-      const changed = cards
+      const elsewhere = cards
         .filter((c) => {
           const was = before.get(c.id);
           return (was === undefined || was !== signature(c)) && !mine.current.has(c.id);
         })
         .map((c) => c.id);
-      if (changed.length > 0) setFlash(new Set(changed));
+      if (elsewhere.length > 0) setFlash(new Set(elsewhere));
       return { ...next, cards, bays };
     });
     setLoadedAt(Date.now());
@@ -277,6 +346,21 @@ export function Board({
     };
   }, [frozen, refresh]);
 
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const check = () => setStripMore(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 4);
+    const frame = requestAnimationFrame(check);
+    const sizes = new ResizeObserver(check);
+    sizes.observe(strip);
+    strip.addEventListener("scroll", check, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      strip.removeEventListener("scroll", check);
+    };
+  }, [leftToday, hasBays]);
+
   // Any finger down on the panel holds refreshes back until every finger has lifted; a
   // touch that turns into a scroll is cancelled as a pointer but still ends with touchend.
   useEffect(() => {
@@ -307,12 +391,85 @@ export function Board({
     };
   }, [apply]);
 
-  // A flash shows once (K10).
+  // A flash shows once (K10), longer than before (plan 04d, D9); the mark stays until the
+  // formen opens the car.
   useEffect(() => {
     if (flash.size === 0) return;
-    const timer = setTimeout(() => setFlash(new Set()), 1600);
+    const timer = setTimeout(() => setFlash(new Set()), 2600);
     return () => clearTimeout(timer);
   }, [flash]);
+
+  /** What the formen has seen of each car from now on: kept, and stored on this tablet. */
+  const commitSeen = useCallback((next: SeenMap) => {
+    seenRef.current = next;
+    setSeen(next);
+    writeSeen(next);
+  }, []);
+
+  // On arrival: what this tablet saw before, against the board now, read from the tablet's
+  // storage after the first paint. A first visit marks nothing. The car opened after its
+  // own save or intake counts as seen (plan 04d, D9).
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || frozen) return;
+    arrived.current = true;
+    requestAnimationFrame(() => {
+      const stored = readSeen();
+      const next: SeenMap = {};
+      for (const c of data.cards) {
+        const before = stored ? stored[c.id] : seenOf(c);
+        if (before) next[c.id] = before;
+      }
+      const card = openJob ? data.cards.find((c) => c.id === openJob) : undefined;
+      if (card) {
+        const own = Boolean(saved) || card.id === newJob;
+        setOpened({ id: card.id, changes: own ? [] : changesSince(next[card.id], seenOf(card)) });
+        next[card.id] = seenOf(card);
+      }
+      commitSeen(next);
+    });
+    // Once, on arrival; later readings go through the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A new reading: this tablet's own changes and the open car's count as seen; what another
+  // tablet changed on the open car is added to its list.
+  useEffect(() => {
+    const before = seenRef.current;
+    if (!before) return;
+    let next = before;
+    const added: Change[] = [];
+    for (const c of data.cards) {
+      const own = mine.current.has(c.id);
+      if (!own && c.id !== selectedId) continue;
+      const now = seenOf(c);
+      if (!changed(before[c.id], now)) continue;
+      if (!own) added.push(...changesSince(before[c.id], now));
+      next = { ...next, [c.id]: now };
+    }
+    if (next === before) return;
+    commitSeen(next);
+    if (added.length > 0 && selectedId) {
+      setOpened((o) =>
+        o?.id === selectedId
+          ? { ...o, changes: [...o.changes, ...added] }
+          : { id: selectedId, changes: added },
+      );
+    }
+  }, [data, selectedId, commitSeen]);
+
+  // A recording screen came back with what it saved: said once, then dropped from the
+  // address so a reload does not say it again (plan 04d, D7).
+  const told = useRef(false);
+  useEffect(() => {
+    if (!saved || !openJob || told.current || frozen) return;
+    told.current = true;
+    const plate = data.cards.find((c) => c.id === openJob)?.plate ?? t("card.noPlate");
+    toast(t(`saved.${saved.kind}`, { plate, akt: saved.akt ?? "" }), { done: true });
+    history.replaceState(null, "", `/isler?id=${openJob}`);
+    // Once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // The detail panel's data, loaded per car and again whenever the board changes; the last
   // one loaded stays on screen meanwhile, so switching cars keeps the panel open.
@@ -364,6 +521,17 @@ export function Board({
       setSelectedId(id);
       setAsk(null);
       if (id) setFocusId(id);
+      // Opening a car is looking at it: what changed since last time is listed in its
+      // panel, and from now on it counts as seen (plan 04d, D9).
+      const before = seenRef.current;
+      const card = id ? data.cards.find((c) => c.id === id) : undefined;
+      if (id && before && card) {
+        const now = seenOf(card);
+        setOpened({ id, changes: changesSince(before[id], now) });
+        if (changed(before[id], now)) commitSeen({ ...before, [id]: now });
+      } else {
+        setOpened(null);
+      }
       // The open car is kept in the address, so a reload or the PIN after a lock reopens
       // it (plan 04d, D5). The new job's notes stay only while it is the one open.
       if (frozen) return;
@@ -372,7 +540,7 @@ export function Board({
       // Null state: Next takes it as the app's own change and updates its search params.
       if (url !== here) history.replaceState(null, "", url);
     },
-    [frozen, newJob],
+    [commitSeen, data.cards, frozen, newJob],
   );
 
   // The car opened on arrival (a new intake, or back from another screen) may sit below
@@ -474,6 +642,8 @@ export function Board({
       setUnreachable(true);
       result = { ok: false, why: "generic" };
     }
+    // This tablet's own change: not "changed elsewhere" when the refresh brings it (D9).
+    if (result.ok) mine.current.set(card.id, Date.now());
     // The panel shows the new value at once: a second change right after this one is
     // checked against it, not against the value before (D6).
     if (result.ok && done) {
@@ -749,7 +919,13 @@ export function Board({
         </div>
       )}
 
-      <div className="pstrip" role="group" aria-label={t("filters.label")}>
+      <div
+        className="pstrip"
+        ref={stripRef}
+        role="group"
+        aria-label={t("filters.label")}
+        data-more={stripMore || undefined}
+      >
         {filters.map((f) => (
           <button
             key={f}
@@ -766,7 +942,7 @@ export function Board({
           </button>
         ))}
         {leftToday > 0 && (
-          <Link href="/tarixce" className="pfilter left">
+          <Link href="/tarixce?gun=bu-gun" className="pfilter left" data-testid="left-today">
             <Icon name="check" size={16} />
             {t("filters.leftToday")}
             <span className="num">{leftToday}</span>
@@ -832,6 +1008,7 @@ export function Board({
                         selected={selectedId === c.id}
                         dimmed={!matches(v.flags, filter)}
                         flash={flash.has(c.id)}
+                        changed={unseen.has(c.id) && selectedId !== c.id}
                         focusable={firstFocusable === c.id}
                         laneLabel={t(`lanes.${lane}`)}
                         onOpen={openCard}
@@ -922,6 +1099,7 @@ export function Board({
           }
           onSwap={(bay) => bay.jobId && swapCars(selected.card.id, bay.jobId)}
           plateOf={plateOf}
+          changes={opened?.id === selected.card.id ? opened.changes : []}
           bayNote={
             selected.card.id === newJob && bayTaken
               ? codeOf(bayTaken)

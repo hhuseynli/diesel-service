@@ -126,29 +126,79 @@ export type WaitOn = "warehouse" | "client" | "parts" | "payment" | "closed" | "
 export type Primary =
   { kind: "addFinding" } | { kind: "move"; move: Move } | { kind: "wait"; on: WaitOn; then?: Move };
 
-/** The one main action of a card (K4, K8): what the formen does next, or whom it waits on. */
-export function primaryAction(card: CardState): Primary {
-  if (card.status === "QEBUL" && card.findings === 0) return { kind: "addFinding" };
-  if (card.held) return { kind: "wait", on: "management" };
-  if (card.status === "HISSE_GOZLEYIR") return { kind: "wait", on: "parts", then: MOVES.startWork };
-  const [first] = formenMoves(card);
-  if (first) return { kind: "move", move: first };
+/**
+ * Whom a car on site waits on, when its next step is not the formen's (plan 04d, D4, D9):
+ * management for a held job, whatever its status; else the warehouse, the client, parts or
+ * the cashier. Null when the next step is the formen's (or the job is over).
+ */
+export function waitingOn(card: CardState): Exclude<WaitOn, "closed"> | null {
+  if (card.held) return "management";
   switch (card.status) {
     case "BAXIS":
     case "QIYMETLENDIRME":
-      return { kind: "wait", on: "warehouse" };
+      return "warehouse";
     case "TESDIQ_GOZLEYIR":
-      return { kind: "wait", on: "client" };
+      return "client";
+    case "HISSE_GOZLEYIR":
+      return "parts";
     case "TEHVIL_VERILDI":
-      return { kind: "wait", on: "payment" };
+      return "payment";
     default:
-      return { kind: "wait", on: "closed" };
+      return null;
   }
 }
 
+/**
+ * The one main action of a card (K4, K8): what the formen does next, or whom it waits on.
+ * A held job says so before anything else, even before its first finding (plan 04d, D9).
+ */
+export function primaryAction(card: CardState): Primary {
+  if (card.held) return { kind: "wait", on: "management" };
+  if (card.status === "QEBUL" && card.findings === 0) return { kind: "addFinding" };
+  if (card.status === "HISSE_GOZLEYIR") return { kind: "wait", on: "parts", then: MOVES.startWork };
+  const [first] = formenMoves(card);
+  if (first) return { kind: "move", move: first };
+  return { kind: "wait", on: waitingOn(card) ?? "closed" };
+}
+
+/**
+ * Whether an usta can work on the car now (plan 04d, D9): its inspection, or its repair
+ * once approved. Not while it waits on the warehouse, the client, parts or management, and
+ * not once the work is done. The Ustalar page counts only these, so someone can be free.
+ */
+export function ustaCanWork(status: JobStatus, held: boolean): boolean {
+  return !held && (status === "QEBUL" || status === "TESDIQLENDI" || status === "TEMIRDE");
+}
+
+/** One lane's timer thresholds, in hours. */
 export interface Thresholds {
   amberHours: number;
   redHours: number;
+}
+
+/** Each lane's thresholds (plan 04d, D4), from the setting `job_board_lane_hours`. */
+export type LaneThresholds = Record<Lane, Thresholds>;
+
+/**
+ * `job_board_lane_hours` as stored, `{"intake": [amber, red], ...}`. A lane that is missing
+ * or not two numbers with amber not above red takes `fallback`, the old pair of settings
+ * (`job_board_amber_hours`, `job_board_red_hours`).
+ */
+export function laneThresholds(raw: unknown, fallback: Thresholds): LaneThresholds {
+  const stored = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const one = (lane: Lane): Thresholds => {
+    const pair = stored[lane];
+    if (!Array.isArray(pair) || pair.length !== 2) return fallback;
+    const [amber, red] = pair.map(Number) as [number, number];
+    const ok = Number.isFinite(amber) && Number.isFinite(red) && amber >= 0 && amber <= red;
+    return ok ? { amberHours: amber, redHours: red } : fallback;
+  };
+  return Object.fromEntries(LANES.map((lane) => [lane, one(lane)])) as LaneThresholds;
+}
+
+/** The thresholds a card's timer is judged by: its lane's (a car that left shows no timer). */
+export function thresholdsOf(status: JobStatus, lanes: LaneThresholds): Thresholds {
+  return lanes[LANE_OF[status] ?? "ready"];
 }
 
 export type Tone = "calm" | "amber" | "red" | "none";
@@ -176,7 +226,8 @@ export type Flag =
   | "awaitingPayment"
   | "late"
   | "checked"
-  | "noBay";
+  | "noBay"
+  | "qcFailed";
 
 export interface FlagState extends CardState {
   hasUsta: boolean;
@@ -189,6 +240,8 @@ export interface FlagState extends CardState {
    */
   onBay?: boolean | null;
   carReleased?: boolean;
+  /** The last quality check failed and none has passed since (plan 04d, D9). */
+  qcFailed?: boolean;
 }
 
 /** A card's flags from its data (K6), most urgent first. */
@@ -196,6 +249,7 @@ export function cardFlags(c: FlagState): Flag[] {
   const flags: Flag[] = [];
   if (c.tone === "red") flags.push("late");
   if (c.held) flags.push("held");
+  if (c.qcFailed) flags.push("qcFailed");
   if (c.status === "QEBUL" && c.findings === 0) flags.push("noFinding");
   if (c.status === "BAXIS" || c.status === "QIYMETLENDIRME") flags.push("atWarehouse");
   if (c.status === "TESDIQ_GOZLEYIR") flags.push("clientApproval");

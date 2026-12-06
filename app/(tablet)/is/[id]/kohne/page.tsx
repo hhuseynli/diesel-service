@@ -7,7 +7,7 @@ import { TabletBar } from "@/app/_ui/TabletBar";
 import { UstaLine } from "@/app/_ui/UstaLine";
 import { DISPOSITIONS } from "@/lib/intake";
 import { removedPartAction } from "../../../actions";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 
 // 5.2 Köhnə hissə (spec 01, 3.7; R7): which part was replaced, by whom, its photo, and what
 // happens to it. The parts requested for the job are offered first. Neither the part nor
@@ -31,7 +31,7 @@ export default async function RemovedPartPage({
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={t("removedTitle")} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={t("removedTitle")} />
       <main className="frame">
         <form action={removedPartAction} className="main" style={{ ["--side" as string]: "440px" }}>
           <input type="hidden" name="jobId" value={job.id} />

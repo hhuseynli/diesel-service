@@ -32,7 +32,7 @@ export async function TabletBar({
       <header className="bar no-print">
         {back ? (
           <>
-            <Link href={back.href} className="bar-back">
+            <Link href={back.href} className="bar-back" data-testid="bar-back">
               <Icon name="back" size={24} stroke={2.2} />
               {back.label}
             </Link>

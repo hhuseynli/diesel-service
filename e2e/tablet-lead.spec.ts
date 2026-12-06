@@ -75,7 +75,7 @@ test("a finding has one usta choice: the service follows the finder (C3)", async
   await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("brakes"));
   await page.getByLabel(az.job.service).fill(BRAKES);
   await t.button(az.ui.save).click();
-  await expect(page).toHaveURL(new RegExp(`/is/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
   expect(await ustasOf(BRAKES)).toBe(MECHANIC.name);
 
   // Another usta found it: the service line follows him, so nothing changes unseen.
@@ -92,7 +92,7 @@ test("a finding has one usta choice: the service follows the finder (C3)", async
     fill(az.job.usta.service, { names: MECHANIC_2.name }),
   );
   await t.button(az.ui.save).click();
-  await expect(page).toHaveURL(new RegExp(`/is/${jobId}$`));
+  await expect(page).toHaveURL(new RegExp(`/isler\\?id=${jobId}`));
   expect(await ustasOf(CARDAN)).toBe(MECHANIC_2.name);
   const { rows } = await db.execute<{ name: string }>(sql`
     SELECT u.full_name AS name FROM inspection_findings f JOIN users u ON u.id = f.mechanic_id

@@ -2495,10 +2495,12 @@ a.result:hover {
   line-height: 22px;
 }
 
+/* The strip fits on one line at 1280 px with the panel open (plan 04d, D9); narrower, it
+   scrolls sideways, and the fade at its right edge says so. */
 .pstrip {
   display: flex;
   grid-area: strip;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   padding: 0 12px 12px 20px;
   overflow-x: auto;
@@ -2509,15 +2511,15 @@ a.result:hover {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 44px;
-  padding: 0 8px 0 14px;
+  padding: 0 6px 0 11px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
@@ -2528,13 +2530,18 @@ a.result:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
+  min-width: 28px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px;
   border-radius: 7px;
   background: var(--gray);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+}
+
+.pstrip[data-more] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
 }
 
 .pfilter[data-zero] {
@@ -2559,6 +2566,19 @@ a.result:hover {
 
 .pfilter[aria-pressed="true"] .num {
   background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+/* "Gecikən" pressed: as clear as the others, its count still readable (plan 04d, D9). The
+   unpressed red rule above is as specific, so this one comes after it. */
+.pfilter.late[aria-pressed="true"] {
+  border-color: var(--err-strong);
+  background: var(--err-strong);
+  color: #fff;
+}
+
+.pfilter.late[aria-pressed="true"] .num {
+  background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
 
@@ -2729,9 +2749,11 @@ a.result:hover {
 }
 
 @container cards (max-width: 279px) {
+  /* The plate keeps the first line to itself; the timer, with whom the car waits on, sits
+     beside the vehicle, which gives way first (plan 04d, D4). */
   .pcard {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "plate time" "vehicle vehicle" "meta meta";
+    grid-template-areas: "plate plate" "vehicle time" "meta meta";
   }
 }
 
@@ -2775,29 +2797,58 @@ button.pcard:active:not(:disabled) {
   will-change: transform;
 }
 
+/* Changed elsewhere (plan 04d, D9): a clear flash that holds, then fades; the mark on the
+   left edge stays until the formen opens the car. Refreshes wait for every finger, so
+   neither starts under one (K10). */
 .pcard[data-flash]::after {
   content: "";
   position: absolute;
-  inset: -1px;
-  border: 2px solid var(--blue);
-  border-radius: inherit;
-  background: rgba(28, 110, 235, 0.08);
+  inset: -2px;
+  border: 3px solid var(--blue);
+  border-radius: 11px;
+  background: rgba(28, 110, 235, 0.16);
   pointer-events: none;
-  animation: pflash 1.4s var(--ease-out) forwards;
+  animation: pflash 2.4s var(--ease-out) forwards;
 }
 
 @keyframes pflash {
+  0%,
+  55% {
+    opacity: 1;
+  }
+
   to {
     opacity: 0;
   }
 }
 
+.pcard[data-changed] {
+  border-left-color: var(--blue);
+  box-shadow:
+    inset 4px 0 0 var(--blue),
+    0 1px 2px rgba(31, 39, 79, 0.06);
+}
+
+.pcard[data-changed]::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
 .pc-plate {
   grid-area: plate;
+  min-width: 0;
+  overflow: hidden;
   font-size: 17px;
   font-weight: 700;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -4091,6 +4142,36 @@ button.pcard:active:not(:disabled) {
   color: var(--ink);
 }
 
+/* Ustalar: cars waiting on others are listed apart, muted (plan 04d, D9). */
+.pusta-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.pusta-waiting li a {
+  background: var(--bg);
+  color: var(--ink-2);
+}
+
+/* One line per car: the plate whole, the vehicle cut, the status whole. */
+.pusta li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.pusta li a > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plist-scope {
+  margin-bottom: 12px;
+}
+
 /* Development data toggle (never in production; K13) */
 
 .pdev {
@@ -4302,4 +4383,269 @@ html[data-offline-held] .pbanner {
 
 .draft-note > span {
   flex: 1;
+}
+
+/* --- Board truth and the job's home (plan 04d, W4, W5) -------------------------------- */
+
+/* Whom the car waits on, beside its timer (D4). */
+.pc-who {
+  font-weight: 700;
+}
+
+.pc-who::after {
+  content: "·";
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+/* Why: the part it waits for, or what the failed check found (D9). One line, cut. */
+.pc-note {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.pc-note > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-note.qc {
+  color: var(--err-text);
+  font-weight: 500;
+}
+
+.pc-note .icon {
+  flex: none;
+}
+
+.flag.qcFailed {
+  background: var(--err-soft);
+  color: var(--err-text);
+}
+
+/* The panel: what changed since the formen last looked (D9). */
+.pd-changes {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.pd-changes .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Jump chips: the body's sections, one tap away (D7). Each button is 44 px tall. */
+.pd-jump {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pd-jump button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pd-jump button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  background: var(--gray);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.pd-jump button:active > span {
+  background: var(--line-strong);
+}
+
+.pd-jump .num {
+  font-weight: 600;
+}
+
+/* The body shows that it scrolls: a visible bar and a fade at the bottom edge (D7). */
+.pd-body-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pd-body {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.pd-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pd-body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.pd-body-wrap::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 0;
+  height: 40px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--surface));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.pd-body-wrap[data-more]::after {
+  opacity: 1;
+}
+
+.pd-section {
+  scroll-margin-top: 4px;
+}
+
+/* A failed check, above the next action (D9). */
+.pd-failed {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--err-soft);
+  color: var(--err-text);
+}
+
+.pd-failed > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pd-failed strong {
+  font-weight: 600;
+}
+
+.pd-failed-notes {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.pd-wait-reason {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Paid and unpaid: an icon and words, not colour alone (D8). */
+.pay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay.paid,
+.pay-line.paid {
+  color: var(--ok-text);
+}
+
+.pay.unpaid,
+.pay-line.unpaid {
+  color: var(--warn-text);
+}
+
+.pay-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.pay-line .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* The panel's footer row: the repair's own actions beside the menu (D7). */
+.pd-foot-row {
+  gap: 8px;
+}
+
+.pd-foot-row .btn.outline {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+.pd-foot-row .btn.outline + .pd-menu summary {
+  width: 48px;
+  padding: 0;
+}
+
+/* History: each status with the reason typed for it (D9). */
+.pd-history summary {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.pd-history summary .small {
+  font-weight: 400;
+}
+
+.pd-ev {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pd-ev-reason {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-body-wrap::after {
+    transition: none;
+  }
 }

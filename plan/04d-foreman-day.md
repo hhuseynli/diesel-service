@@ -155,15 +155,77 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 | Swap two cars | about 8 and a typed reason (take one off, place the other, place the first) | 2 (drag, "Yerlərini dəyiş"); 4 in the panel |
 | Take a car off its bay | 5 and a typed reason | 3 (drag to the list, a reason chip, "Təsdiq et"); 5 in the panel, no typing |
 
+## W4–W5 as built (decisions Claude made inside D4, D7, D8, D9)
+
+- **Lane thresholds (D4):** migration 0039 adds `job_board_lane_hours` = `{"intake": [2, 4], "waiting": [24, 72], "work": [8, 24], "ready": [2, 8]}` (hours, amber then red). **These are placeholders for the client.**
+  - `laneThresholds` in `lib/jobs/board` reads it. A lane that is missing, or not two numbers with amber not above red, takes the old pair (`job_board_amber_hours`, `job_board_red_hours`). `boardData` returns one pair per lane.
+  - "Gecikən" still means a red timer, now judged by the card's own lane.
+- **Who a car waits on:** `waitingOn` in `lib/jobs/board`.
+  - Management for a held job, whatever its status. Otherwise the warehouse (Baxış, Qiymətləndirmə), the client (Təsdiq gözləyir), parts (Hissə gözləyir) or the cashier (Təhvil verildi).
+  - Nobody when the next step is the formen's. A ready car waiting to be collected is the formen's: its handover is next.
+  - The card shows it inside the timer ("Anbar · 3 gün"). The timer keeps its tone icon, so colour is never alone (K5).
+  - On a narrow lane the plate keeps the first line to itself. The timer moves beside the vehicle, which is cut first.
+- **Why it waits (D9):**
+  - **The reason:** the read model carries the reason typed for the last status change (`statusReason`). A system step stored as a translation key (`audit.workStarted`) is not a reason and reads as none (`typedReason`).
+  - **On the card:** a third line, only when there is something to say: the parts reason, or "Keçmədi: …" for a failed check. It is cut to one line; the panel has it whole.
+  - **In the panel:** the wait block shows "Səbəb: …" in place of the general hint.
+  - **The history:** each status by its own name ("Hissə gözləyir", not "Təmir") with its typed reason. The last change (who, when) moved from the footer to the history's summary line, to give the body room.
+- **A failed check needs a note:** `qualityCheck` refuses a failure without notes (`CheckNotesRequiredError`), so the usta is told what to fix.
+  - The form asks "Nə uyğun deyil?" and makes it required only when "Uğursuz" is pressed. The browser's message and the server's refusal are both Azerbaijani, and the draft keeps the form (W1).
+  - The dashboard photo stays required to fail (open question). Its missing-photo message now says that a failure needs it too: `PhotoTile` and the shared validation take a field's own `data-missing` message.
+  - The failure is on the card and in the panel's footer, above "Keyfiyyət yoxlaması", until a check passes. It shows the notes, when and the usta.
+- **A held car** gets "Rəhbərliyin qərarı gözlənilir" as its primary, before "Tapıntı əlavə et" (`primaryAction`). "Tapıntı əlavə et" stays in the menu.
+- **What changed (D9) lives on the tablet only (`localStorage`):** what the formen last saw of each car (status, lead usta, bay, findings, hold, a passed or failed check). The server stores nothing new.
+  - **A car counts as seen** when its panel opens. So does a car this tablet just changed: a move, a lead or service usta change, a bay, or a save on a recording screen.
+  - **Marking:** a car that differs carries a blue edge and dot until it is opened. Its panel lists "Siz baxandan sonra: Baxış → Təsdiqləndi · Usta: Sabir · +1 tapıntı" under the header. A change that arrives while the panel is open is added to the list.
+  - **New tablets:** a car never seen is "Lövhəyə yeni gəlib". A tablet's first visit (empty storage) marks nothing.
+  - **Who:** the list does not say who made a change, since the history has that.
+  - **The flash:** a 3 px blue ring for 2.4 s, holding before it fades (was a faint 1.6 s outline). Refreshes still wait for every finger to lift, so neither the flash nor the mark starts under one.
+- **The strip:**
+  - **"Gecikən" pressed** is dark red with its count readable (a rule as specific as the unpressed one, placed after it).
+  - **At 1280 px it fits:** the chips are 15 px with tighter padding (1186 of 1212 px with the panel open and "Boksda deyil" shown). Narrower, it scrolls sideways with a fade on the right edge.
+  - **"Bu gün təhvil"** opens `/tarixce?gun=bu-gun`, titled "Bu gün təhvil verilənlər", with "Bütün tarixçə" beside it. It lists the jobs not cancelled whose car left (handed over, closed or released) and whose last step was today. These are the same jobs the chip counts (tested).
+- **Ustalar:**
+  - **Load:** only cars an usta can work on now count (`ustaCanWork`): the inspection (Qəbul) and the approved repair (Təsdiqləndi, Təmirdə), never a held job. His other cars are listed apart and muted ("3 maşın gözləyir"), so an usta can be "Boşdur".
+  - **Order:** free ustas first, then by name in Azerbaijani order.
+  - **Layout:** each car is one line.
+- **The job's home (D7):**
+  - **Where saves land:** every recording screen (finding, correction, the service's ustas, old part, quality check, handover) returns to `/isler?id=<job>&ok=<what>`. The panel says once what was saved (the handover with its act number), then drops `ok` from the address. A refusal still returns to the form.
+  - **The bar:** each recording screen names the car by its plate ("Nömrəsiz …VIN6" without one), and its back link opens the panel. So do both sticker screens; from the panel, printing returns to it (B7).
+  - **The old card still works:** its own actions (start work, send to the warehouse, cancel, the lead) stay where they were, but the forms it opens come back to the panel too. The panel is the job's home.
+  - **Jump chips:** "Tapıntılar 2 · İşlər 3 · Hissələr 1" sit under the header (44 px tall, counts once loaded) and scroll the body to the section. The scroll is instant under reduced motion. The services section is now always shown, with "Hələ iş planlaşdırılmayıb." when empty.
+  - **Scroll cue:** a thin visible scrollbar where the browser draws one, and a fade over the body's bottom edge while more is below.
+  - **During repair:** "Köhnə hissə" and "Əlavə tapıntı" are buttons beside the menu, which becomes "⋯" ("Digər əməllər" to screen readers). The menu no longer repeats them. "Əlavə tapıntı" is the user's word; the form it opens keeps its title "Əlavə qüsur".
+- **Labels (D8):**
+  - "Keyfiyyət yoxlaması" is the move that opens the checklist.
+  - **Paid and unpaid** differ by icon and words, on the handover screen ("Ödənilib" ✓ / "Ödənilməyib: maşın ödənişsiz təhvil verilir…" ⚠) and in a new "Ödəniş" row of the panel (Hazır, Ödənildi, Təhvil verildi).
+  - **"Dəyiş"** now only reassigns: the lead and the bay in the panel, and the usta line on forms. The lock is "Kilidlə" (W2).
+- **D10:** nothing was left open after W1. The only addition here is the quality check's Azerbaijani messages.
+- **Left for later:**
+  - Who made each change, in the "what changed" list.
+  - A per-wait threshold inside "Gözləyir" (warehouse, client and parts share one).
+  - Keeping the time spent before a status change (the timer still restarts).
+  - A part-arrived signal (milestone 5).
+  - HAZIR still refuses with the general "conditions" message while a part added during repair is unsettled (0031). The quality check then returns to its form with the draft kept.
+
+### Taps after W4–W5 (walked on the dev server, 1280×800; each journey counted as its walkthrough did: a photo is 3 taps in C's journey 6, 1 in D's journeys 7 and 8)
+
+| Journey | Synthesis "today" | After |
+| --- | --- | --- |
+| 6 Extra work and an old part, the car open | 21 (11 + 10) | 16: finding 9 ("Əlavə tapıntı" 1, what 1, photo 3, service 1, part and unit 2, "Saxla" 1; no usta pick since W2), old part 7 ("Köhnə hissə" 1, part 1, photo 3, fate 1, "Saxla" 1). The menu taps and the 4 taps back to the car are gone. |
+| 7 QC fails, then passes | 18 and 1 wasted, 3 page changes | 14 and one typed note: fail 7 (open 1, 3 ticks, photo 1, note 1, "Uğursuz" 1), back to the car 0, pass 7 (open 1, 4 ticks, photo 1, "Uğurlu" 1), back to the board 0; 2 page changes |
+| 8 Handover | 6 + 1 | 3 from the open panel, or 4 from the board (card, "Təhvil ver", signature, "Təhvil ver"); the driver comes from intake (W1), and it lands on the board |
+| 10 End of day, 12 late cars | about 36 and 12 scrolls, no reasons | 1 ("Gecikən"). Whom each waits on is beside its timer, and the parts reason or failed check is on the card. Opening one to read more is 1 more tap with no scroll (the footer holds the reason), so 13 at most. Fewer cars are red: each lane has its own thresholds. "Bu gün təhvil" is 1 tap to today's handovers. |
+
 ## Proof
 
 | # | Command or test | Proves |
 | --- | --- | --- |
 | P1 | `pnpm lint && pnpm typecheck`, `pnpm db:check` | clean |
-| P2 | `pnpm test` | lane thresholds; who a car waits on |
-| P3 | `pnpm test:db` (W2: `tests/db/lead.db.test.ts`; W3: `tests/db/bays.db.test.ts`) | records default to the lead; a service's ustas checked against the set shown, a reason on removal, the split cleared; a lead change with the services that follow, refused when stale, undone exactly; `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
-| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`; W2: `e2e/tablet-lead.spec.ts`; W3: `e2e/tablet-bays.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
-| P5 | Tap counts after, for journeys 2, 3, 6 and 8; screenshots at 1280×800 | fewer taps than the synthesis's "today" column |
+| P2 | `pnpm test` (W4: `lib/jobs/board.test.ts`, `lib/jobs/changes.test.ts`) | lane thresholds and their fallback; who a car waits on; what an usta can work on; a held car's primary; a failed check's flag; what changed since last seen |
+| P3 | `pnpm test:db` (W2: `tests/db/lead.db.test.ts`; W3: `tests/db/bays.db.test.ts`; W4: `tests/db/board-truth.db.test.ts`) | records default to the lead; a service's ustas checked against the set shown, a reason on removal, the split cleared; a lead change with the services that follow, refused when stale, undone exactly; `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting and its fallback; the waiting reason on the card and in the history; a failed check refused without notes, its notes on the card and in the panel until a pass; Ustalar's load; today's handovers equal the board's count |
+| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`; W2: `e2e/tablet-lead.spec.ts`; W3: `e2e/tablet-bays.spec.ts`; W4–W5: `e2e/tablet-home.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; the plate in the bar; going back or saving a recording screen returns to the open card; jump chips; a failed check's notes on the card and in the panel; "Bu gün təhvil" opens today's handovers |
+| P5 | Tap counts after, for journeys 2, 3, 6, 7, 8 and 10; screenshots at 1280×800 | fewer taps than the synthesis's "today" column |
 
 ## Spec updates needed (Aykhan; Claude doesn't edit spec/)
 
@@ -172,9 +234,10 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 | F50 | spec 01 §3.5–3.6 "Select the mechanic" per finding and service | One lead per job, defaulting into every record; others added per service (D1). |
 | F51 | spec 01 §3.1 one amber threshold | Lane thresholds, and the waiting reason shown (D4). |
 | F52 | spec 01 §3.2 intake steps | The optional bay step (D3). |
+| F53 | spec 01 §3.7 quality check: a checklist and a dashboard photo; a failure is not described | A failed check needs a note, shown on the card and in the panel until a check passes (W4). |
 
 ## Open questions for the client
-- The lane thresholds.
+- The lane thresholds (0039 seeds placeholders: Qəbul 2/4 h, Gözləyir 24/72 h, Təmirdə 8/24 h, Hazır 2/8 h), and whether the waits inside Gözləyir (warehouse, client, parts) need thresholds of their own.
 - Whether a failed quality check needs a photo, or only notes.
 - The usual reasons for taking a car off a bay, to offer as chips (W3 offers four placeholders).
 - Whether "Boksda yer yoxdur" at intake is recorded, or only the absence of a bay (W3 records nothing).

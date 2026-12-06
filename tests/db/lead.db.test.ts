@@ -147,6 +147,7 @@ describe("every record defaults to the lead (D1)", () => {
         items: {},
         dashboardPhotoId: await fakeAttachment(tx),
         failed: true,
+        notes: "Əyləc pedalı yenə yumşaqdır",
       }),
     );
     const [part] = await t.db
