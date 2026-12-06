@@ -3,7 +3,7 @@
 // a reason asks for it in the panel; a move the database refuses rolls back with a retry.
 import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { partsRequests } from "../db/schema";
+import { jobOrders, partsRequests } from "../db/schema";
 import { withActor, withReason } from "../lib/audit";
 import { moveJob } from "../lib/jobs";
 import az from "../messages/az.json" with { type: "json" };
@@ -33,6 +33,8 @@ const detail = () => page.getByTestId("detail");
 
 /** Drags the card by mouse to the middle of a column, in small steps as a hand would. */
 async function dragTo(lane: string) {
+  // Other specs leave cars on the board: bring this one into view before reaching for it.
+  await card().scrollIntoViewIfNeeded();
   const from = (await card().boundingBox())!;
   const to = (await column(lane).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + 20);
@@ -70,7 +72,14 @@ test("intake ends on the board; the finding comes first, then the panel sends it
   await expect(column("waiting").locator(`[data-card-id="${jobId}"]`)).toContainText(
     az.status.BAXIS,
   );
-  // Saved, not only drawn: after a reload it is still there.
+  // Saved, not only drawn: once the database has it, a reload shows it too.
+  await expect
+    .poll(
+      async () =>
+        (await db.select({ s: jobOrders.status }).from(jobOrders).where(eq(jobOrders.id, jobId)))[0]
+          ?.s,
+    )
+    .toBe("BAXIS");
   await page.reload();
   await t.cardStatus(jobId, "BAXIS");
   await expect(detail()).toContainText(az.panel.wait.warehouse);

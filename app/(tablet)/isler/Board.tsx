@@ -335,15 +335,15 @@ export function Board({
   );
 
   // The car opened on arrival (a new intake, or back from another screen) may sit below
-  // the fold of its lane: bring it into view once (B6).
+  // the fold of its lane: bring it into view once, at once, so nothing moves under a
+  // finger that is already reaching for it (B6).
+  const scrolled = useRef(false);
   useEffect(() => {
-    if (!openJob) return;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(`card-${openJob}`)?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-      behavior: reduce ? "auto" : "smooth",
-    });
+    if (!openJob || scrolled.current) return;
+    scrolled.current = true;
+    document
+      .getElementById(`card-${openJob}`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [openJob]);
 
   function laneLabel(lane: Lane | null): string {

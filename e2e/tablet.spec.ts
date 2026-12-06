@@ -65,7 +65,10 @@ test("a new car from intake to handover", async () => {
   await t.button(az.job.sendToWarehouse).click();
   await expect(page).toHaveURL(/\/isler$/);
   await expect(
-    t.main().getByRole("region", { name: az.panel.lanes.waiting }).getByTestId("job-card"),
+    t
+      .main()
+      .getByRole("region", { name: az.panel.lanes.waiting })
+      .locator(`[data-card-id="${jobId}"]`),
   ).toHaveCount(1);
 
   // Warehouse prices it and the client approves (milestone 5 and 6 screens).
