@@ -26,6 +26,7 @@ import { openJob } from "@/lib/jobs";
 import { setPayScheme } from "@/lib/payroll";
 import { assignBay } from "@/lib/workshop";
 import { createVehicle } from "@/lib/vehicles";
+import { reserveProviderCall } from "@/lib/vehicles/provider-calls";
 import { approveForTest, createUser } from "./fixtures";
 import { draft, submitted, TWO_LINES } from "./documents-fixtures";
 import { fakeAttachment, newClient, newJob, newVehicle, PATH_TO, walk } from "./jobs-fixtures";
@@ -118,6 +119,8 @@ beforeAll(async () => {
     await tx
       .insert(vehicleModelImages)
       .values({ make: "Mercedes-Benz", model: "Actros", attachmentId: await fakeAttachment(tx) });
+    // A picture provider's monthly counter (plan 04f).
+    await reserveProviderCall(tx, "CARIMAGES", null);
   });
   await withActor(t.db, { userId: creator }, async (tx) =>
     recordRemovedPart(tx, job.id, {

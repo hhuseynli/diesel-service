@@ -3,6 +3,8 @@ import type { Db, Tx } from "@/lib/db/types";
 import { laneThresholds, ustaCanWork, type LaneThresholds } from "@/lib/jobs/board";
 import type { JobStatus } from "@/lib/jobs/types";
 import { getSetting } from "@/lib/settings";
+import type { PictureCredit } from "@/lib/vehicles/credit";
+import { pictureCreditFor } from "@/lib/vehicles/model-images";
 
 // Read models for the formen panel (plan 04c): the board, a card's detail panel, the bay
 // map and the sidebar's lists. Reads only.
@@ -258,6 +260,11 @@ export interface JobPanel {
   complaints: string | null;
   km: number | null;
   frontPhotoId: string | null;
+  /**
+   * Without an intake photo the panel shows the model's picture; when that is a Wikimedia
+   * Commons photo, its credit is shown under it (plan 04f, M3).
+   */
+  pictureCredit?: PictureCredit | null;
   bay: { id: string; code: string; name: string } | null;
   held: boolean;
   checked: boolean;
@@ -404,6 +411,7 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
     })),
     services: services.rows,
     parts: parts.rows,
+    pictureCredit: j.front ? null : await pictureCreditFor(db, j.make, j.model, j.year),
   };
 }
 

@@ -101,6 +101,7 @@ export function Detail({
   const tj = useTranslations("job");
   const ts = useTranslations("status");
   const td = useTranslations("ui.durationShort");
+  const ti = useTranslations("images");
   const bodyRef = useRef<HTMLDivElement>(null);
   // More below the fold: a fade over the body's bottom edge says so (plan 04d, D7).
   const [more, setMore] = useState(false);
@@ -234,6 +235,21 @@ export function Detail({
           />
         ) : (
           <VehicleImage make={card.make} model={card.model} year={card.year} size="panel" />
+        )}
+        {/* A Wikimedia Commons photo carries its credit, linked to its page (plan 04f, M3). */}
+        {detail && !detail.frontPhotoId && detail.pictureCredit && (
+          <a
+            className="pd-credit"
+            href={detail.pictureCredit.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="picture-credit"
+          >
+            {ti("credit", {
+              author: detail.pictureCredit.author,
+              licence: detail.pictureCredit.licence,
+            })}
+          </a>
         )}
       </header>
 

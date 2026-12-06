@@ -3,10 +3,13 @@ import { vehicleModelImages } from "@/db/schema";
 import { withReason } from "@/lib/audit";
 import type { Db, Tx } from "@/lib/db/types";
 import { requirePermission } from "@/lib/permissions";
+import { creditProblem, type PictureCredit } from "./credit";
+import { canonicalModel } from "./models";
 
 // The workshop's own model pictures (plan 04e, V2): one picture per make and model,
-// optionally for a range of years, uploaded by management on /idare/sekiller. A picture
-// replaced or taken down is made inactive, never deleted (0041).
+// optionally for a range of years, uploaded by management on /idare/sekiller, or picked
+// there from Wikimedia Commons with its credit (plan 04f, M2). A picture replaced or taken
+// down is made inactive, never deleted (0041).
 
 /** As the database matches makes and models (db/schema/vehicles.ts, modelKeyOf). */
 export function modelKey(value: string): string {
@@ -25,6 +28,8 @@ export interface ModelImageInput {
   yearFrom: number | null;
   yearTo: number | null;
   attachmentId: string;
+  /** A Wikimedia Commons photo's credit, all of it; an upload has none (plan 04f). */
+  credit?: PictureCredit | null;
 }
 
 function checkInput(input: ModelImageInput) {
@@ -41,7 +46,10 @@ function checkInput(input: ModelImageInput) {
   if (input.yearFrom !== null && input.yearTo !== null && input.yearFrom > input.yearTo) {
     throw new ModelImageInputError("The first year is after the last");
   }
-  return { ...input, make, model };
+  const credit = input.credit ?? null;
+  const problem = credit && creditProblem(credit);
+  if (problem) throw new ModelImageInputError(problem);
+  return { ...input, make, model, credit };
 }
 
 /**
@@ -66,6 +74,12 @@ export async function setModelImage(tx: Tx, input: ModelImageInput): Promise<str
       yearFrom: v.yearFrom,
       yearTo: v.yearTo,
       attachmentId: v.attachmentId,
+      source: v.credit ? "WIKIMEDIA" : "UPLOAD",
+      creditAuthor: v.credit?.author.trim() ?? null,
+      creditAuthorUrl: v.credit?.authorUrl ?? null,
+      creditLicence: v.credit?.licence.trim() ?? null,
+      creditLicenceUrl: v.credit?.licenceUrl ?? null,
+      creditSourceUrl: v.credit?.sourceUrl ?? null,
     })
     .returning({ id: vehicleModelImages.id });
   return row!.id;
@@ -81,21 +95,53 @@ export async function retireModelImage(tx: Tx, id: string): Promise<void> {
   );
 }
 
+type CreditColumns = {
+  source: "UPLOAD" | "WIKIMEDIA";
+  credit_author: string | null;
+  credit_author_url: string | null;
+  credit_licence: string | null;
+  credit_licence_url: string | null;
+  credit_source_url: string | null;
+};
+
+const creditOf = (r: CreditColumns): PictureCredit | null =>
+  r.source === "WIKIMEDIA" &&
+  r.credit_author &&
+  r.credit_licence &&
+  r.credit_licence_url &&
+  r.credit_source_url
+    ? {
+        author: r.credit_author,
+        authorUrl: r.credit_author_url,
+        licence: r.credit_licence,
+        licenceUrl: r.credit_licence_url,
+        sourceUrl: r.credit_source_url,
+      }
+    : null;
+
+/** The model's own picture and, for a Commons photo, its credit. */
+export interface OwnModelImage {
+  attachmentId: string;
+  credit: PictureCredit | null;
+}
+
 /**
  * The active picture for a vehicle: its make matches, its model starts with the picture's
  * model ("Actros" covers "Actros 1845"), and its year is inside the picture's years. The
  * longest model wins, then the narrowest years; a vehicle without a year takes a picture
  * for any year first.
  */
-export async function modelImageFor(
+export async function ownModelImage(
   db: Db | Tx,
   make: string,
   model: string,
   year: number | null,
-): Promise<string | null> {
+): Promise<OwnModelImage | null> {
   if (!modelKey(make) || !modelKey(model)) return null;
-  const { rows } = await db.execute<{ attachment_id: string }>(sql`
-    SELECT attachment_id FROM vehicle_model_images
+  const { rows } = await db.execute<{ attachment_id: string } & CreditColumns>(sql`
+    SELECT attachment_id, source, credit_author, credit_author_url, credit_licence,
+           credit_licence_url, credit_source_url
+      FROM vehicle_model_images
      WHERE is_active AND make_key = ${keyOf(make)}
        AND starts_with(${keyOf(model)}, model_key)
        AND (${year}::int IS NULL OR ((year_from IS NULL OR year_from <= ${year}::int)
@@ -105,7 +151,39 @@ export async function modelImageFor(
               coalesce(year_to, 2100) - coalesce(year_from, 1950),
               created_at DESC
      LIMIT 1`);
-  return rows[0]?.attachment_id ?? null;
+  const r = rows[0];
+  return r ? { attachmentId: r.attachment_id, credit: creditOf(r) } : null;
+}
+
+/** The active picture's attachment for a vehicle (see ownModelImage). */
+export async function modelImageFor(
+  db: Db | Tx,
+  make: string,
+  model: string,
+  year: number | null,
+): Promise<string | null> {
+  return (await ownModelImage(db, make, model, year))?.attachmentId ?? null;
+}
+
+/**
+ * The credit to show beside a vehicle's picture (plan 04f, M3): the own picture the chain
+ * shows (under the written model, then its canonical name, as lib/vehicles/images.ts asks),
+ * when it is a Commons photo. Null for an upload, a provider's picture or none.
+ */
+export async function pictureCreditFor(
+  db: Db | Tx,
+  make: string | null,
+  model: string | null,
+  year: number | null,
+): Promise<PictureCredit | null> {
+  const mk = make?.trim() ?? "";
+  const written = model?.trim() ?? "";
+  if (!mk || !written) return null;
+  const canonical = canonicalModel(mk, written);
+  const own =
+    (await ownModelImage(db, mk, written, year)) ??
+    (canonical !== written ? await ownModelImage(db, mk, canonical, year) : null);
+  return own?.credit ?? null;
 }
 
 export interface ModelImageRow {
@@ -119,23 +197,29 @@ export interface ModelImageRow {
   by: string;
   /** Vehicles on record this picture is shown for. */
   vehicles: number;
+  /** A Commons photo's credit; null for an upload. */
+  credit: PictureCredit | null;
 }
 
 /** The active pictures, by make and model (the office screen). */
 export async function modelImages(db: Db | Tx): Promise<ModelImageRow[]> {
-  const { rows } = await db.execute<{
-    id: string;
-    make: string;
-    model: string;
-    year_from: number | null;
-    year_to: number | null;
-    attachment_id: string;
-    at: string;
-    by: string;
-    vehicles: number;
-  }>(sql`
+  const { rows } = await db.execute<
+    {
+      id: string;
+      make: string;
+      model: string;
+      year_from: number | null;
+      year_to: number | null;
+      attachment_id: string;
+      at: string;
+      by: string;
+      vehicles: number;
+    } & CreditColumns
+  >(sql`
     SELECT i.id, i.make, i.model, i.year_from, i.year_to, i.attachment_id,
            i.created_at::text AS at, u.full_name AS by,
+           i.source, i.credit_author, i.credit_author_url, i.credit_licence,
+           i.credit_licence_url, i.credit_source_url,
            (SELECT count(*)::int FROM vehicles v
              WHERE upper(regexp_replace(v.make, '[[:space:]./_-]', '', 'g')) = i.make_key
                AND starts_with(upper(regexp_replace(v.model, '[[:space:]./_-]', '', 'g')), i.model_key)
@@ -154,6 +238,7 @@ export async function modelImages(db: Db | Tx): Promise<ModelImageRow[]> {
     at: r.at,
     by: r.by,
     vehicles: r.vehicles,
+    credit: creditOf(r),
   }));
 }
 

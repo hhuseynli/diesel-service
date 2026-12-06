@@ -18,10 +18,11 @@ import {
 } from "@/lib/payroll";
 import { FileRejectedError } from "@/lib/files";
 import { PermissionError, requirePermission } from "@/lib/permissions";
+import { commonsClient } from "@/lib/vehicles/commons";
 import { ModelImageInputError, retireModelImage, setModelImage } from "@/lib/vehicles/model-images";
 
-// Server actions for management's office screens: pay (plan 04b) and model pictures (plan
-// 04e). Each runs as the signed-in user;
+// Server actions for management's office screens: pay (plan 04b) and model pictures (plans
+// 04e, 04f). Each runs as the signed-in user;
 // a known refusal returns to the page as a translation key (?e=).
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
@@ -128,4 +129,44 @@ export async function retireModelImageAction(form: FormData) {
   if (!isUuid(id)) redirect(back);
   await act(back, (tx) => retireModelImage(tx, id));
   redirect(`${back}?ok=retired`);
+}
+
+/**
+ * Stores the Wikimedia Commons photo management picked as the model's picture, with its
+ * credit (plan 04f, M2). Only the file's title comes from the form: its licence, credit and
+ * download link are asked of Commons again here, and no transaction waits on the network.
+ */
+export async function pickCommonsPhoto(form: FormData) {
+  const back = "/idare/sekiller";
+  const commons = commonsClient();
+  if (!commons) redirect(back);
+  await act(back, (tx) => requirePermission(tx, "SET_MODEL_IMAGES"));
+  let picked;
+  try {
+    const photo = await commons.file(text(form, "title"));
+    if (!photo) throw new Error("The file is gone or no longer free");
+    picked = { photo, file: await commons.download(photo) };
+  } catch (e) {
+    console.error(e);
+    redirect(`${back}?e=commonsFailed`);
+  }
+  const { photo, file } = picked;
+  await act(back, async (tx) => {
+    const { id } = await storeAttachment(tx, file);
+    await setModelImage(tx, {
+      make: text(form, "make"),
+      model: text(form, "model"),
+      yearFrom: yearOf(form, "yearFrom"),
+      yearTo: yearOf(form, "yearTo"),
+      attachmentId: id,
+      credit: {
+        author: photo.author,
+        authorUrl: photo.authorUrl,
+        licence: photo.licence,
+        licenceUrl: photo.licenceUrl,
+        sourceUrl: photo.sourceUrl,
+      },
+    });
+  });
+  redirect(`${back}?ok=saved`);
 }

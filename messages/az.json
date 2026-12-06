@@ -50,7 +50,8 @@
     "bayOutOfUse": "Boks istifadədən çıxarıldı",
     "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi",
     "modelImageReplaced": "Model şəkli yenisi ilə əvəz olundu",
-    "modelImageRetired": "Model şəkli götürüldü"
+    "modelImageRetired": "Model şəkli götürüldü",
+    "providerCall": "Şəkil xidmətinə müraciət sayıldı"
   },
   "auth": {
     "signInTitle": "Ofis girişi",
@@ -614,7 +615,8 @@
     "vinChars": "VIN yalnız latın hərfləri və rəqəmlərdən ibarətdir. Artıq simvollar: {chars}",
     "vinLength": "VIN 17 simvoldur, {n} simvol yazılıb.",
     "qcNotesRequired": "Yoxlama uğursuzdur: nəyin uyğun olmadığını yazın, usta nəyi düzəltməli olduğunu bilsin.",
-    "qcPhotoMissing": "Panelin fotosunu çəkin: yoxlama uğursuz olsa da foto lazımdır."
+    "qcPhotoMissing": "Panelin fotosunu çəkin: yoxlama uğursuz olsa da foto lazımdır.",
+    "commonsFailed": "Wikimedia Commons cavab vermədi və ya bu foto artıq sərbəst lisenziyalı deyil. Yenidən axtarın."
   },
   "app": {
     "brand": "Diesel Motors",
@@ -1072,7 +1074,7 @@
   "images": {
     "title": "Model şəkilləri",
     "hintTitle": "Kartlarda maşının şəkli",
-    "hint": "Şəkil lövhədəki kartlarda, maşının panelində, boks xəritəsində və qəbulda göstərilir. Yük maşınları üçün yeganə mənbə budur: öz şəklinizi yükləyin. Şəkli olmayan minik maşınlarına xarici şəkil, o da yoxdursa marka loqosu və ya nişan göstərilir.",
+    "hint": "Şəkil lövhədəki kartlarda, maşının panelində, boks xəritəsində və qəbulda göstərilir. Yük maşınları üçün öz şəklinizi yükləyin və ya Wikimedia Commons-dan sərbəst lisenziyalı foto seçin. Şəkli olmayan maşınlara xarici xidmətin şəkli, o da yoxdursa marka loqosu və ya nişan göstərilir.",
     "newTitle": "Yeni şəkil",
     "make": "Marka",
     "model": "Model",
@@ -1096,6 +1098,22 @@
     "yearsAndVehicles": "{years} · {n} maşın",
     "uploadedBy": "{by} · {date}",
     "saved": "Şəkil saxlanıldı.",
-    "retired": "Şəkil götürüldü."
+    "retired": "Şəkil götürüldü.",
+    "commonsSearch": "Wikimedia-da axtar",
+    "commonsTitle": "Wikimedia Commons: {model}",
+    "commonsHint": "Yalnız sərbəst lisenziyalı fotolar göstərilir: CC0, ictimai mülkiyyət, CC BY və CC BY-SA. Kuzova baxın: başqa maşın (məsələn, betonqarışdıran və ya zibil maşını) seçməyin. Seçdiyiniz foto müəllifi və lisenziyası ilə saxlanılır və kartlarda göstərilir.",
+    "commonsFor": "Seçilən foto “{model}” modeli üçün saxlanılacaq ({years}).",
+    "commonsQuery": "Axtarış sözləri",
+    "commonsFind": "Axtar",
+    "commonsClose": "Bağla",
+    "commonsNone": "Uyğun foto tapılmadı. Başqa sözlərlə axtarın, məsələn yalnız modelin adı ilə.",
+    "commonsFailed": "Wikimedia Commons cavab vermədi. Bir az sonra yenidən cəhd edin.",
+    "commonsPick": "Bunu seç",
+    "commonsPage": "Commons səhifəsi",
+    "commonsAuthor": "Müəllif: {author}",
+    "credit": "Foto: {author} · {licence} · Wikimedia Commons",
+    "creditLabel": "Foto:",
+    "commons": "Wikimedia Commons",
+    "picked": "Wikimedia Commons-dan seçilib"
   }
 }

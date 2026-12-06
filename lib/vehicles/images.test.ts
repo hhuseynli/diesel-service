@@ -1,7 +1,8 @@
 // Plan 04e, P2: CarImagesAPI's answers read as it really sends them (checked live on
 // 2026-12-06: a 302 to its CDN for a car it has, a 200 placeholder for a heavy truck, a 404
-// JSON for a logo of an unknown make), the picture chain, and the day-long cache. No
-// provider is called: fetch is a fake.
+// JSON for a logo of an unknown make), the picture chain, and the day-long cache.
+// Plan 04f, P2: the chain's order and fall-through with Vehicle Imagery (M1), its disk
+// cache (M5) and the monthly caps (M4). No provider is called: fetch is a fake.
 import { describe, expect, it } from "vitest";
 import {
   carImagesApi,
@@ -13,7 +14,11 @@ import {
   resolveVehicleImage,
   type ImageAnswer,
   type ImageDeps,
+  type ImageFile,
+  type ImageStore,
+  type PaidProvider,
   type PictureProvider,
+  type StoredPictureProvider,
 } from "./images";
 import { vehicleKind } from "./kind";
 
@@ -230,5 +235,203 @@ describe("truck or car", () => {
     expect(vehicleKind("Ford", "Fiesta")).toBe("car");
     expect(vehicleKind("Toyota", "Hilux")).toBe("car");
     expect(vehicleKind(null, null)).toBe("truck");
+  });
+});
+
+describe("the chain with Vehicle Imagery and monthly caps (plan 04f)", () => {
+  const SIGNED = "https://cdn.vehicleimagery.com/source/01KV?f=webp&w=200&verify=x&expire=1";
+  const WEBP: ImageFile = { bytes: new Uint8Array([1, 2]), mimeType: "image/webp" };
+
+  function memoryStore(): ImageStore & { files: Map<string, ImageFile> } {
+    const files = new Map<string, ImageFile>();
+    return {
+      files,
+      has: async (key) => files.has(key),
+      read: async (key) => files.get(key) ?? null,
+      put: async (key, file) => void files.set(key, file),
+    };
+  }
+
+  function setup(opts: {
+    own?: string | null;
+    vi?: ImageAnswer | "hang" | "fail";
+    download?: "fail" | "hang";
+    car?: ImageAnswer;
+    logo?: ImageAnswer;
+    caps?: Partial<Record<PaidProvider, number>>;
+    viMissing?: boolean;
+  }) {
+    const asked: string[] = [];
+    const counts: Record<PaidProvider, number> = { CARIMAGES: 0, VEHICLEIMAGERY: 0 };
+    const later = <T>(a: T | "hang" | "fail", signal: AbortSignal): Promise<T> =>
+      a === "hang"
+        ? new Promise<T>(() => undefined)
+        : a === "fail"
+          ? Promise.reject(new ImageProviderError("500"))
+          : signal.aborted
+            ? Promise.reject(new Error("aborted"))
+            : Promise.resolve(a);
+    const vehicleImagery: StoredPictureProvider = {
+      picture: (q, signal) => {
+        asked.push(`vi ${q.make} ${q.model}`);
+        return later(opts.vi ?? { kind: "none" }, signal);
+      },
+      download: (url, signal) => {
+        asked.push("download");
+        return later<ImageFile>(opts.download ?? WEBP, signal);
+      },
+    };
+    const carImages: PictureProvider = {
+      picture: (q, signal) => {
+        asked.push(`car ${q.make} ${q.model}`);
+        return later(opts.car ?? { kind: "none" }, signal);
+      },
+      logo: (make, signal) => {
+        asked.push(`logo ${make}`);
+        return later(opts.logo ?? { kind: "none" }, signal);
+      },
+    };
+    const store = memoryStore();
+    const deps: ImageDeps = {
+      ownPicture: async () => opts.own ?? null,
+      vehicleImagery: opts.viMissing ? null : vehicleImagery,
+      store,
+      provider: carImages,
+      cache: new DayCache<ImageAnswer>(),
+      reserveCall: async (provider) => {
+        const cap = opts.caps?.[provider];
+        if (cap !== undefined && counts[provider] >= cap) return false;
+        counts[provider] += 1;
+        return true;
+      },
+      timeoutMs: 30,
+    };
+    return { asked, counts, deps, store };
+  }
+  const tucson = { make: "Hyundai", model: "Tucson", year: 2020, width: 200 };
+  const nqr = { make: "Isuzu", model: "NQR", year: null, width: 200 };
+
+  it("the order: own picture, Vehicle Imagery, CarImagesAPI, logo, icon", async () => {
+    const own = setup({ own: "att-1", vi: { kind: "url", url: SIGNED } });
+    expect(await resolveVehicleImage(tucson, own.deps)).toEqual({
+      kind: "own",
+      attachmentId: "att-1",
+    });
+    expect(own.asked).toEqual([]);
+
+    const vi = setup({ vi: { kind: "url", url: SIGNED }, car: { kind: "url", url: CDN } });
+    const stored = await resolveVehicleImage(tucson, vi.deps);
+    expect(stored.kind).toBe("stored");
+    expect(vi.asked).toEqual(["vi Hyundai Tucson", "download"]);
+
+    const car = setup({ car: { kind: "url", url: CDN } });
+    expect(await resolveVehicleImage(tucson, car.deps)).toEqual({ kind: "picture", url: CDN });
+    expect(car.asked).toEqual(["vi Hyundai Tucson", "car Hyundai Tucson"]);
+
+    const logo = "https://cdn.carimagesapi.com/makes/hyundai.png?expires=1&sig=2";
+    const last = setup({ logo: { kind: "url", url: logo } });
+    expect(await resolveVehicleImage(tucson, last.deps)).toEqual({ kind: "logo", url: logo });
+    expect(last.asked).toEqual(["vi Hyundai Tucson", "car Hyundai Tucson", "logo Hyundai"]);
+    expect(
+      await resolveVehicleImage({ ...tucson, make: "Lada", model: "" }, setup({}).deps),
+    ).toEqual({
+      kind: "icon",
+    });
+  });
+
+  it("trucks are asked of Vehicle Imagery too (by their canonical name), never of CarImagesAPI", async () => {
+    const { asked, deps } = setup({ vi: { kind: "url", url: SIGNED } });
+    expect((await resolveVehicleImage(nqr, deps)).kind).toBe("stored");
+    await resolveVehicleImage({ make: "Hyundai", model: "HD78", year: 2015, width: 200 }, deps);
+    expect(asked).toEqual(["vi Isuzu NQR", "download", "vi Hyundai Mighty", "download"]);
+  });
+
+  it("a Vehicle Imagery failure, timeout or failed download falls through to CarImagesAPI", async () => {
+    for (const opts of [
+      { vi: "fail" as const },
+      { vi: "hang" as const },
+      { vi: { kind: "url", url: SIGNED } as const, download: "fail" as const },
+      { vi: { kind: "url", url: SIGNED } as const, download: "hang" as const },
+    ]) {
+      const { deps, asked } = setup({ ...opts, car: { kind: "url", url: CDN } });
+      expect(await resolveVehicleImage(tucson, deps)).toEqual({ kind: "picture", url: CDN });
+      expect(asked).toContain("car Hyundai Tucson");
+    }
+  });
+
+  it("the picture is downloaded once and kept on disk; a failed download reuses the day's link", async () => {
+    const first = setup({ vi: { kind: "url", url: SIGNED } });
+    const a = await resolveVehicleImage(tucson, first.deps);
+    const b = await resolveVehicleImage(tucson, first.deps);
+    expect(a).toEqual(b);
+    expect(first.asked).toEqual(["vi Hyundai Tucson", "download"]);
+    expect(first.counts.VEHICLEIMAGERY).toBe(1);
+    expect([...first.store.files.values()]).toEqual([WEBP]);
+
+    // The link is remembered for the day: a later download needs no new call.
+    const flaky = setup({ vi: { kind: "url", url: SIGNED }, download: "fail" });
+    await resolveVehicleImage(tucson, flaky.deps);
+    flaky.deps.cache = new DayCache<ImageAnswer>();
+    flaky.deps.cache.set("vi|hyundai|tucson|2020|200", { kind: "url", url: SIGNED });
+    const vi = flaky.deps.vehicleImagery!;
+    flaky.deps.vehicleImagery = { ...vi, download: async () => WEBP };
+    expect((await resolveVehicleImage(tucson, flaky.deps)).kind).toBe("stored");
+    expect(flaky.counts.VEHICLEIMAGERY).toBe(1);
+  });
+
+  it("without a key Vehicle Imagery is not in the chain", async () => {
+    const { asked, deps } = setup({ viMissing: true, car: { kind: "url", url: CDN } });
+    expect(await resolveVehicleImage(tucson, deps)).toEqual({ kind: "picture", url: CDN });
+    expect(asked).toEqual(["car Hyundai Tucson"]);
+  });
+
+  it("each call to a paid provider is counted; the logo is not", async () => {
+    const { counts, deps } = setup({});
+    await resolveVehicleImage(tucson, deps);
+    await resolveVehicleImage({ ...tucson, model: "Elantra" }, deps);
+    expect(counts).toEqual({ CARIMAGES: 2, VEHICLEIMAGERY: 2 });
+    // Cached for the day: asking again counts nothing.
+    await resolveVehicleImage(tucson, deps);
+    expect(counts).toEqual({ CARIMAGES: 2, VEHICLEIMAGERY: 2 });
+  });
+
+  it("a provider at its monthly cap is skipped, and not asked again that day", async () => {
+    const { asked, counts, deps } = setup({
+      caps: { VEHICLEIMAGERY: 1, CARIMAGES: 0 },
+      vi: { kind: "none" },
+      logo: { kind: "none" },
+    });
+    await resolveVehicleImage(tucson, deps);
+    await resolveVehicleImage({ ...tucson, model: "Elantra" }, deps);
+    await resolveVehicleImage({ ...tucson, model: "Sonata" }, deps);
+    expect(counts).toEqual({ CARIMAGES: 0, VEHICLEIMAGERY: 1 });
+    expect(asked).toEqual(["vi Hyundai Tucson", "logo Hyundai"]);
+  });
+
+  it("a counter that cannot be written skips the provider (no uncounted calls)", async () => {
+    const { asked, deps } = setup({ car: { kind: "url", url: CDN } });
+    deps.reserveCall = async () => {
+      throw new Error("database down");
+    };
+    expect(await resolveVehicleImage(tucson, deps)).toEqual({ kind: "icon" });
+    expect(asked).toEqual(["logo Hyundai"]);
+  });
+
+  it("a provider's Retry-After decides when it is asked again", async () => {
+    let now = Date.UTC(2026, 11, 6, 12, 0);
+    const { asked, deps } = setup({});
+    deps.cache = new DayCache<ImageAnswer>(() => now);
+    deps.vehicleImagery = {
+      picture: async () => {
+        asked.push("vi");
+        throw new ImageProviderError("busy", 5000);
+      },
+      download: async () => WEBP,
+    };
+    await resolveVehicleImage(tucson, deps);
+    await resolveVehicleImage(tucson, deps);
+    now += 6000;
+    await resolveVehicleImage(tucson, deps);
+    expect(asked.filter((a) => a === "vi")).toHaveLength(2);
   });
 });

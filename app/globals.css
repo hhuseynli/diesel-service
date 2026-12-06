@@ -3187,6 +3187,33 @@ button.pcard:active:not(:disabled) {
   justify-self: end;
 }
 
+/* Under the model's picture: a Commons photo's credit, one line, linked (plan 04f, M3). */
+.pd-credit,
+.photo-credit {
+  grid-column: 1 / -1;
+  justify-self: end;
+  display: block;
+  max-width: 100%;
+  margin-right: 8px;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14px;
+  /* The line is the link's touch target. */
+  line-height: 44px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.photo-credit {
+  align-self: flex-end;
+  margin-right: 0;
+}
+
+.pd-credit:hover,
+.photo-credit:hover {
+  color: var(--ink);
+}
+
 .pd-photo,
 .pd-head .vimg {
   grid-area: photo;
@@ -4744,6 +4771,52 @@ html[data-offline-held] .pbanner {
 .model-row input[type="file"] {
   max-width: 260px;
   font-size: 14px;
+}
+
+/* Wikimedia Commons, on Model şəkilləri (plan 04f, M2): the search and up to 12 photos. */
+.commons-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.commons-search .field {
+  flex: 1 1 280px;
+}
+
+.commons-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.commons-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.commons-item img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  background: var(--gray);
+  object-fit: contain;
+}
+
+.commons-item form {
+  margin-top: auto;
+}
+
+.credit-line a,
+.commons-item a {
+  color: inherit;
+  text-decoration: underline;
 }
 
 .label-line {

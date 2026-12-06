@@ -11,6 +11,7 @@ import { getDb } from "@/lib/db/client";
 import { formatDate } from "@/lib/format";
 import { lastVisit, type VehicleSummary } from "@/lib/intake/queries";
 import { groupThousands } from "@/lib/money";
+import { pictureCreditFor } from "@/lib/vehicles/model-images";
 import { changePlateAction } from "../actions";
 import { href, type Params } from "./params";
 
@@ -22,7 +23,12 @@ import { href, type Params } from "./params";
 export async function VinCheck({ params, vehicle }: { params: Params; vehicle: VehicleSummary }) {
   const t = await getTranslations("intake");
   const tu = await getTranslations("ui");
+  const ti = await getTranslations("images");
   const last = await lastVisit(getDb(), vehicle.id);
+  // The model's picture, shown large here, carries its credit when it is from Commons (04f).
+  const credit = last?.frontPhotoId
+    ? null
+    : await pictureCreditFor(getDb(), vehicle.make, vehicle.model, vehicle.year);
   const self = href(params);
   const matched = params.ok === "1";
   const title = [vehicle.make, vehicle.model].filter(Boolean).join(" ") || vehicle.vin;
@@ -55,6 +61,17 @@ export async function VinCheck({ params, vehicle }: { params: Params; vehicle: V
                 : t("noLastPhoto")}
             </span>
           </span>
+          {credit && (
+            <a
+              className="photo-credit"
+              href={credit.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="picture-credit"
+            >
+              {ti("credit", { author: credit.author, licence: credit.licence })}
+            </a>
+          )}
           <span className="h-card">{title}</span>
           <Plate plate={vehicle.plate} vin={vehicle.vin} />
           {last && (
