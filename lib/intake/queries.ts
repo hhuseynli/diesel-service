@@ -216,6 +216,7 @@ export interface JobCard {
     id: string;
     description: string;
     mechanic: string;
+    mechanicId: string;
     recordedBy: string;
     at: string;
     additional: boolean;
@@ -304,6 +305,7 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
     id: string;
     description: string;
     mechanic: string;
+    mechanic_id: string;
     recorded_by: string;
     at: string;
     additional: boolean;
@@ -311,7 +313,7 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
     corrects_id: string | null;
     correction_reason: string | null;
   }>(sql`
-    SELECT f.id, f.description, u.full_name AS mechanic, cb.full_name AS recorded_by,
+    SELECT f.id, f.description, u.full_name AS mechanic, f.mechanic_id, cb.full_name AS recorded_by,
            f.created_at::text AS at, f.additional, f.corrects_id, f.correction_reason,
            coalesce((SELECT json_agg(json_build_object('id', a.attachment_id,
                                                        'video', att.mime_type LIKE 'video/%')
@@ -398,6 +400,7 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
       id: f.id,
       description: f.description,
       mechanic: f.mechanic,
+      mechanicId: f.mechanic_id,
       recordedBy: f.recorded_by,
       at: f.at,
       additional: f.additional,

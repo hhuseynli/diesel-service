@@ -43,7 +43,8 @@
     "mechanicAssigned": "Usta təyin edildi",
     "carLeftWorkshop": "Maşın emalatxanadan çıxdı",
     "bayAssigned": "Maşın boksa qoyuldu",
-    "bayMoved": "Maşın başqa boksa keçirildi"
+    "bayMoved": "Maşın başqa boksa keçirildi",
+    "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi"
   },
   "auth": {
     "signInTitle": "Ofis girişi",
@@ -293,8 +294,8 @@
     "reasonMissingWhy": "Yürüşün az olma səbəbini yazın",
     "complaint": "Müştərinin şikayəti",
     "complaintHint": "Müştərinin və ya sürücünün öz sözləri ilə.",
-    "mechanic": "Usta",
-    "mechanicHint": "Baxış və işlər bu ustanın adına yazılır. Sonra dəyişmək olar.",
+    "mechanic": "Aparıcı usta",
+    "mechanicHint": "Tapıntılar, işlər, köhnə hissələr və yoxlama bu ustanın adına yazılır. Köməkçi ustanı işə sonra lövhədə əlavə etmək olar.",
     "broughtBy": "Maşını gətirən",
     "saveOpen": "Saxla və iş sifarişi aç",
     "kindVoen": "{kind} · VÖEN <m>{voen}</m>",
@@ -377,7 +378,7 @@
     "correct": "Düzəliş et",
     "correctionReason": "Düzəlişin səbəbi",
     "corrects": "Düzəliş: {reason}",
-    "assignMechanic": "Ustanı dəyiş",
+    "assignMechanic": "Aparıcı ustanı dəyiş",
     "cancel": "İş sifarişini ləğv et",
     "cancelReason": "Səbəb (məcburi)",
     "cancelConfirm": "Ləğv et",
@@ -463,7 +464,8 @@
       "driver": "Sürücü",
       "mechanic": "Usta",
       "intakeKm": "Qəbulda yürüş",
-      "receivedBy": "Qəbul edən"
+      "receivedBy": "Qəbul edən",
+      "lead": "Aparıcı usta"
     },
     "receivedLine": "{name} · {at}",
     "assign": "Təyin et",
@@ -513,7 +515,19 @@
     "paymentWaiting": "Ödəniş: gözlənilir (Satış ofisdə hazırlanır)",
     "paymentDone": "Ödəniş: alınıb",
     "orderNote": "Ödəniş və təhvil istənilən ardıcıllıqla ola bilər. Hər ikisi bitəndə iş bağlanır.",
-    "cancelSubtitle": "{vehicle} · {client} · {status}"
+    "cancelSubtitle": "{vehicle} · {client} · {status}",
+    "usta": {
+      "record": "Usta: {names}",
+      "finder": "Tapan: {names}",
+      "service": "Bu işi {names} görəcək",
+      "serviceFinder": "Bu işi tapan usta görəcək",
+      "none": "Usta seçilməyib",
+      "finderLabel": "Tapan usta",
+      "change": "Dəyiş",
+      "close": "Bağla",
+      "changeLabel": "{label}: dəyiş",
+      "closeLabel": "{label}: bağla"
+    }
   },
   "sticker": {
     "title": "QR stiker",
@@ -562,7 +576,7 @@
   "app": {
     "brand": "Diesel Motors",
     "tagline": "Servis idarəetməsi",
-    "switchUser": "Dəyiş",
+    "switchUser": "Kilidlə",
     "error": {
       "title": "Bir şey alınmadı",
       "body": "Səhifə açılmadı və ya məlumat göndərilmədi.",
@@ -582,7 +596,7 @@
     "noPlate": "Nömrəsiz",
     "formerPlate": "köhnə nömrə, {date} tarixinədək",
     "vinPrefix": "VIN …",
-    "lock": "Dəyiş",
+    "lock": "Kilidlə",
     "toBoard": "İş lövhəsinə qayıt",
     "back": "Geri",
     "board": "Lövhə",
@@ -760,9 +774,7 @@
       "copied": "Kopyalandı",
       "client": "Müştəri",
       "call": "{phone} nömrəsinə zəng et",
-      "usta": "Usta",
       "reassign": "Dəyiş",
-      "chooseUsta": "Ustanı seçin",
       "bay": "Boks",
       "noBay": "Boksda deyil",
       "setBay": "Boksa qoy",
@@ -793,18 +805,28 @@
       "eventLine": "{at} · {by}",
       "morePhotos": "+{n}",
       "bayLine": "{code} · {name}",
-      "alsoOn": "İşlərdə həmçinin: {names}"
+      "alsoOn": "İşlərdə həmçinin: {names}",
+      "lead": "Aparıcı usta",
+      "changeLead": "Aparıcı ustanı dəyiş",
+      "chooseLead": "Aparıcı ustanı seçin",
+      "leadHint": "Yeni tapıntılar, köhnə hissələr və yoxlama bu ustanın adına yazılır.",
+      "ustasToggle": "Ustalar",
+      "serviceUstas": "«{service}» işinin ustaları",
+      "noServiceUsta": "Usta yoxdur",
+      "lastUsta": "İşdə ən azı bir usta qalır"
     },
     "reason": {
       "title": {
         "waitForParts": "Hansı hissə çatmır?",
         "backToRepair": "Niyə təmirə qaytarılır?",
-        "releaseBay": "Niyə boksdan çıxarılır?"
+        "releaseBay": "Niyə boksdan çıxarılır?",
+        "removeUsta": "Niyə {name} «{service}» işindən çıxarılır?"
       },
       "label": "Səbəb",
       "hint": "Qısa yazın: kim və ya nə gözlənilir.",
       "confirm": "Təsdiq et",
-      "back": "Geri"
+      "back": "Geri",
+      "hintUsta": "Məsələn: başqa maşına keçdi, bu işdə iştirak etmədi."
     },
     "states": {
       "emptyBoard": "Emalatxanada maşın yoxdur",
@@ -816,7 +838,8 @@
       "moved": "{plate} {step} sütununa keçdi",
       "updated": "Lövhə yeniləndi",
       "noMatch": "Bu süzgəcə uyğun maşın yoxdur.",
-      "showAll": "Hamısını göstər"
+      "showAll": "Hamısını göstər",
+      "undo": "Geri al"
     },
     "why": {
       "notPermitted": "Bu addım sizin rolunuz üçün deyil.",
@@ -827,7 +850,8 @@
       "signedOut": "Yenidən daxil olun.",
       "changed": "Maşının vəziyyəti başqa yerdə dəyişib; lövhə yeniləndi.",
       "bayTaken": "Bu boks artıq tutulub.",
-      "assignChanged": "Başqa planşetdə dəyişdirilib; lövhə yeniləndi. Yenidən baxıb seçin."
+      "assignChanged": "Başqa planşetdə dəyişdirilib; lövhə yeniləndi. Yenidən baxıb seçin.",
+      "ustaRequired": "İşdə ən azı bir usta qalmalıdır."
     },
     "bays": {
       "free": "Boş",
@@ -886,6 +910,17 @@
       "waiting": "Gözləyir",
       "work": "Təmirdə",
       "ready": "Hazır"
+    },
+    "follow": {
+      "title": "{n, plural, one {Bu işdə} other {Bu # işdə}} yalnız {from} işləyir",
+      "hint": "Başqa ustanın da olduğu işlər olduğu kimi qalır.",
+      "yes": "Bəli, işlər {to} adına keçsin",
+      "no": "Xeyr, işlər qalsın",
+      "back": "Geri"
+    },
+    "lead": {
+      "changed": "{plate}: aparıcı usta {name}{n, plural, =0 {} other {; # iş də keçdi}}",
+      "undone": "{plate}: dəyişiklik geri alındı"
     }
   },
   "validation": {

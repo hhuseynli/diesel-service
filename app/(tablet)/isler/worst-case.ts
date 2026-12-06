@@ -183,8 +183,12 @@ export function worstPanel(card: PanelCard): JobPanel {
       },
     ],
     services: [
-      { id: "s1", description: "Forsunkaların təmizlənməsi", ustas: ["Vuqar", "Sabir"] },
-      { id: "s2", description: "Amortizatorun dəyişdirilməsi", ustas: ["Fərhad"] },
+      {
+        id: "s1",
+        description: "Forsunkaların təmizlənməsi",
+        ustas: [WORST_MECHANICS[0]!, WORST_MECHANICS[4]!],
+      },
+      { id: "s2", description: "Amortizatorun dəyişdirilməsi", ustas: [WORST_MECHANICS[5]!] },
     ],
     parts: [
       { id: "p1", description: "Yanacaq filtri", quantity: "1", unit: "ədəd", status: "MATCHED" },

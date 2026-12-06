@@ -179,7 +179,8 @@ export interface JobPanel {
   /** Each status the job reached, oldest first. */
   events: { to: JobStatus; at: string; by: string; reason: string | null }[];
   findings: { id: string; description: string; mechanic: string; photoIds: string[] }[];
-  services: { id: string; description: string; ustas: string[] }[];
+  /** Each service with its ustas now, in the order they joined (plan 04b, U1). */
+  services: { id: string; description: string; ustas: { id: string; name: string }[] }[];
   parts: {
     id: string;
     description: string;
@@ -253,11 +254,12 @@ export async function jobPanel(db: Db | Tx, jobId: string): Promise<JobPanel | n
                       WHERE a.finding_id = f.id AND att.mime_type LIKE 'image/%'), '{}') AS photo_ids
       FROM inspection_findings f JOIN users u ON u.id = f.mechanic_id
      WHERE f.job_order_id = ${jobId} ORDER BY f.created_at`);
-  const services = await db.execute<{ id: string; description: string; ustas: string[] }>(sql`
+  const services = await db.execute<JobPanel["services"][number]>(sql`
     SELECT s.id, s.description,
-           coalesce((SELECT array_agg(u.full_name ORDER BY m.created_at, u.full_name)
+           coalesce((SELECT json_agg(json_build_object('id', u.id, 'name', u.full_name)
+                                     ORDER BY m.created_at, u.full_name)
                        FROM service_mechanics m JOIN users u ON u.id = m.mechanic_id
-                      WHERE m.planned_service_id = s.id AND m.ended_at IS NULL), '{}') AS ustas
+                      WHERE m.planned_service_id = s.id AND m.ended_at IS NULL), '[]') AS ustas
       FROM planned_services s WHERE s.job_order_id = ${jobId} ORDER BY s.created_at`);
   const parts = await db.execute<{
     id: string;

@@ -95,7 +95,9 @@ test("a finding refused for its photo keeps the text, service, parts and ustas",
   await page.getByLabel(az.job.what).fill("Turbin yağ buraxır");
   await page.getByLabel(az.job.service).fill("Turbinin dəyişdirilməsi");
   await page.getByLabel(az.job.part, { exact: true }).fill("Turbin");
+  // The service's ustas are one line (the lead) until "Dəyiş" opens them (plan 04d, D1).
   const ustas = page.getByRole("group", { name: az.job.serviceUstas });
+  await page.getByTestId("service-ustas-line").getByRole("button").click();
   await ustas.getByText(MECHANIC.name, { exact: true }).click();
   await t.button(az.ui.save).click();
 
@@ -208,7 +210,7 @@ test("a stale usta pick is refused, not written over another tablet's (D6)", asy
   await withActor(db, { userId: formenId }, (tx) => assignMechanic(tx, stale, mechanic, null));
 
   // This tablet still shows "no usta" and picks MECHANIC_2: refused, and the board refreshes.
-  await detail().getByRole("button", { name: az.panel.detail.reassign }).first().click();
+  await detail().getByRole("button", { name: az.panel.detail.changeLead }).click();
   await detail().getByRole("button", { name: MECHANIC_2.name, exact: true }).click();
   await expect(page.locator(".ptoast")).toContainText(az.panel.why.assignChanged);
   await expect(detail()).toContainText(MECHANIC.name);
@@ -219,7 +221,7 @@ test("a stale usta pick is refused, not written over another tablet's (D6)", asy
   expect(job!.mechanicId).toBe(mechanic);
 
   // Now it shows MECHANIC, so a change is checked against him and goes through.
-  await detail().getByRole("button", { name: az.panel.detail.reassign }).first().click();
+  await detail().getByRole("button", { name: az.panel.detail.changeLead }).click();
   await detail().getByRole("button", { name: MECHANIC_2.name, exact: true }).click();
   await expect(detail()).toContainText(MECHANIC_2.name);
 });

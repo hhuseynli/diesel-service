@@ -2,16 +2,17 @@ import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
 import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
-import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { PhotoTile } from "@/app/_ui/PhotoTile";
 import { TabletBar } from "@/app/_ui/TabletBar";
+import { UstaLine } from "@/app/_ui/UstaLine";
 import { DISPOSITIONS } from "@/lib/intake";
 import { removedPartAction } from "../../../actions";
 import { loadJob } from "../load";
 
 // 5.2 Köhnə hissə (spec 01, 3.7; R7): which part was replaced, by whom, its photo, and what
 // happens to it. The parts requested for the job are offered first. Neither the part nor
-// what happens to it is preselected: the formen answers both (plan 04d, C5).
+// what happens to it is preselected: the formen answers both (plan 04d, C5). The usta is the
+// job's lead, as one line, unless the formen changes it (D1).
 
 export default async function RemovedPartPage({
   params,
@@ -64,8 +65,13 @@ export default async function RemovedPartPage({
               aria-label={t("otherPartName")}
               placeholder={t("otherPartName")}
             />
-            <span className="h-panel">{t("info.mechanic")}</span>
-            <MechanicChips staff={staff} selected={job.mechanicId} />
+            <UstaLine
+              staff={staff}
+              selected={job.mechanicId ? [job.mechanicId] : []}
+              label={t("info.mechanic")}
+              line="record"
+              testId="record-usta"
+            />
             <span className="h-panel">{t("removedPhoto")}</span>
             <div className="tiles row">
               <PhotoTile

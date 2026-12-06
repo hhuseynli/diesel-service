@@ -305,7 +305,7 @@ export default async function JobPage({
               </div>
             )}
             <div>
-              <dt>{t("info.mechanic")}</dt>
+              <dt>{t("info.lead")}</dt>
               <dd>{job.mechanic ?? tb("noMechanic")}</dd>
             </div>
             {job.intakeKm !== null && (
@@ -332,7 +332,7 @@ export default async function JobPage({
               <input type="hidden" name="jobId" value={job.id} />
               {/* Refused if another tablet changed the usta since this was drawn (D6). */}
               <input type="hidden" name="expectedMechanicId" value={job.mechanicId ?? ""} />
-              <span className="label">{t("info.mechanic")}</span>
+              <span className="label">{t("info.lead")}</span>
               <div className="chips">
                 {staff.map((m) => (
                   <label key={m.id} className="chip sm">

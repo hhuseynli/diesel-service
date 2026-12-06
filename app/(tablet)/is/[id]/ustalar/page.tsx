@@ -11,7 +11,7 @@ import { loadJob } from "../load";
 
 // The ustas on one service (plan 04b, U1): ticked ones stay or join, the others come off
 // with a reason. Until HAZIR; the database refuses it after. A refusal keeps the chips and
-// the reason (FormDraft; plan 04d, D5).
+// the reason (FormDraft; plan 04d, D5). The same change is inline on the board's panel (D1).
 
 export default async function ServiceUstasPage({
   params,
@@ -38,6 +38,10 @@ export default async function ServiceUstasPage({
         >
           <input type="hidden" name="jobId" value={job.id} />
           <input type="hidden" name="serviceId" value={service.id} />
+          {/* Refused if another tablet changed the ustas since this was drawn (D6). */}
+          {service.ustas.map((u) => (
+            <input key={u.id} type="hidden" name="expectedMechanicId" value={u.id} />
+          ))}
           <section className="panel scroll">
             <ErrorNote code={query.e} />
             <FormDraft name={`ustas-${service.id}`} />

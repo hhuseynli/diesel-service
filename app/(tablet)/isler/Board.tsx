@@ -30,7 +30,16 @@ import {
   type Move,
 } from "@/lib/jobs/board";
 import type { JobStatus } from "@/lib/jobs/types";
-import { clearBay, loadBoard, loadPanel, moveCard, setBay, setUsta, type Why } from "./actions";
+import {
+  clearBay,
+  loadBoard,
+  loadPanel,
+  moveCard,
+  setBay,
+  setLead,
+  setServiceUstas,
+  type Why,
+} from "./actions";
 import { BayMap } from "./BayMap";
 import { Card, type CardView } from "./Card";
 import { Detail, type Ask } from "./Detail";
@@ -47,8 +56,15 @@ const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 interface Toast {
   id: number;
   text: string;
+  /** "Yenidən cəhd et" after a refusal; the toast stays until it is used or closed. */
   retry?: () => void;
+  /** "Geri al" after a change that went through; the toast goes after a while (D1). */
+  undo?: () => void;
+  /** Says a change went through, rather than that one failed. */
+  done?: boolean;
 }
+
+const UNDO_MS = 8000;
 
 /** What makes a card "changed elsewhere" for the one-time highlight (K10). */
 const signature = (c: PanelCard) =>
@@ -172,11 +188,17 @@ export function Board({
     return () => clearInterval(tick);
   }, []);
 
-  const toast = useCallback((text: string, retry?: () => void) => {
-    const id = ++toastSeq.current;
-    setToasts((all) => [...all.slice(-2), { id, text, retry }]);
-    if (!retry) setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), 5000);
-  }, []);
+  const toast = useCallback(
+    (text: string, action?: { retry?: () => void; undo?: () => void; done?: boolean }) => {
+      const id = ++toastSeq.current;
+      setToasts((all) => [...all.slice(-2), { id, text, ...action }]);
+      if (!action?.retry) {
+        const after = action?.undo ? UNDO_MS : 5000;
+        setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), after);
+      }
+    },
+    [],
+  );
 
   const apply = useCallback((next: BoardData) => {
     const recent = Date.now() - 30_000;
@@ -408,7 +430,7 @@ export function Board({
       }));
       const text = t("states.failed", { plate, why: why(result.why) });
       setAnnouncement(text);
-      toast(text, () => void performRef.current?.({ ...card, ...prev }, move, reason));
+      toast(text, { retry: () => void performRef.current?.({ ...card, ...prev }, move, reason) });
       if (result.why === "changed") void refresh();
     },
     // `why`, `snapshot` and `laneLabel` read only refs and translations.
@@ -424,8 +446,8 @@ export function Board({
     fn: () => Promise<{ ok: boolean; why?: Why }>,
     card: PanelCard,
     done?: (panel: JobPanel) => JobPanel,
-  ) => {
-    if (frozen) return;
+  ): Promise<boolean> => {
+    if (frozen) return false;
     let result: { ok: boolean; why?: Why };
     try {
       result = await fn();
@@ -447,6 +469,53 @@ export function Board({
       );
     }
     void refresh();
+    return result.ok;
+  };
+
+  const nameOf = (id: string) => mechanics.find((m) => m.id === id)?.name ?? "";
+
+  /**
+   * The lead changes (plan 04d, D1), with the services that follow him; the toast offers
+   * "Geri al", which puts back the lead and exactly the services that moved, checked
+   * against what this change left (D6).
+   */
+  const changeLead = async (
+    card: PanelCard,
+    to: string | null,
+    shown: string | null,
+    follow: string[],
+    undoing = false,
+  ) => {
+    let moved: string[] = [];
+    const ok = await panelAction(
+      async () => {
+        const result = await setLead(card.id, to, shown, follow);
+        if (result.ok) moved = result.moved ?? [];
+        return result;
+      },
+      card,
+      (p) => ({
+        ...p,
+        mechanic: to ? { id: to, name: nameOf(to) } : null,
+        services: p.services.map((s) =>
+          moved.includes(s.id) && to ? { ...s, ustas: [{ id: to, name: nameOf(to) }] } : s,
+        ),
+      }),
+    );
+    if (!ok || frozen) return;
+    const plate = card.plate ?? t("card.noPlate");
+    if (undoing) {
+      toast(t("lead.undone", { plate }), { done: true });
+      return;
+    }
+    toast(
+      t("lead.changed", {
+        plate,
+        name: to ? nameOf(to) : t("card.noUsta"),
+        n: moved.length,
+      }),
+      { undo: () => void changeLead(card, shown, to, moved, true), done: true },
+    );
   };
 
   // --- Drag ---------------------------------------------------------------------------
@@ -698,13 +767,24 @@ export function Board({
             if (id) document.getElementById(`card-${id}`)?.focus();
           }}
           onMove={(move, reason) => void perform(selected.card, move, reason)}
-          onUsta={(id, shown) =>
+          onLead={(id, shown, follow) => void changeLead(selected.card, id, shown, follow)}
+          onServiceUstas={(service, ids, reason) =>
             void panelAction(
-              () => setUsta(selected.card.id, id, shown),
+              () =>
+                setServiceUstas(
+                  service.id,
+                  ids,
+                  service.ustas.map((u) => u.id),
+                  reason,
+                ),
               selected.card,
               (p) => ({
                 ...p,
-                mechanic: { id, name: mechanics.find((m) => m.id === id)?.name ?? "" },
+                services: p.services.map((s) =>
+                  s.id === service.id
+                    ? { ...s, ustas: ids.map((id) => ({ id, name: nameOf(id) })) }
+                    : s,
+                ),
               }),
             )
           }
@@ -730,9 +810,27 @@ export function Board({
 
       <div className="ptoasts" aria-live="assertive">
         {toasts.map((x) => (
-          <div key={x.id} className="ptoast" role="alert">
-            <Icon name="error" size={20} />
+          <div
+            key={x.id}
+            className="ptoast"
+            role={x.done ? "status" : "alert"}
+            data-tone={x.done ? "done" : undefined}
+          >
+            <Icon name={x.done ? "check" : "error"} size={20} />
             <span>{x.text}</span>
+            {x.undo && (
+              <button
+                type="button"
+                className="btn sm outline"
+                disabled={offline}
+                onClick={() => {
+                  setToasts((all) => all.filter((y) => y.id !== x.id));
+                  x.undo!();
+                }}
+              >
+                {t("states.undo")}
+              </button>
+            )}
             {x.retry && (
               <button
                 type="button"

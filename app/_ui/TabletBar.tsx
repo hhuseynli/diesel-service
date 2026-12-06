@@ -11,7 +11,7 @@ import { OfflineBanner } from "./Offline";
 
 /**
  * The tablet's top bar: the brand on the board, else a back link and the screen title;
- * then the person signed in and "Dəyiş" (lock, the next person switches in by PIN).
+ * then the person signed in and "Kilidlə" (the next person switches in by PIN; plan 04d, D8).
  * Offline, a banner under it says why links and "Saxla" wait (plan 04d, D5).
  */
 export async function TabletBar({

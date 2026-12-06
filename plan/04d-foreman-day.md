@@ -84,14 +84,35 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 - **C5:** "Başqa hissə" stays preselected only when the job has no parts requests, since it is then the only answer.
 - **D10, driver prefill:** done, small: the handover form offers the intake driver's name and phone.
 
+## W2 as built (decisions Claude made inside D1)
+
+- **The term is "Aparıcı usta"** (the lead), proposed by Aykhan; "Usta" stays for every usta. It is on the intake step, the panel's row and the old job card. It is not in the glossary yet: to confirm with the client, then add to `azerbaijani-ui`.
+- **Intake:** the step is labelled "Aparıcı usta", with "Sonra" kept (W1), and the hint says every record goes in his name and helpers are added later on the board.
+- **One line instead of chips** (`app/_ui/UstaLine`): "Usta: Vüqar · Dəyiş" on the old-part form and the quality check. On the finding form it reads "Tapan: Vüqar · Dəyiş" (under the photos) and "Bu işi Vüqar görəcək · Dəyiş" (under the service). "Dəyiş" opens the same chips as before, which are still the form's own inputs, so drafts (W1) and the server are unchanged. With no lead yet, the chips are open from the start and the choice is required.
+- **The two choices on the finding form are linked (C3):** the service's ustas follow the finder until the formen changes them himself (`followFinder` in `lib/jobs/ustas`). A correction keeps the usta of the finding it corrects; a new finding starts with the lead.
+- **Lib defaults to the lead too:** `saveFinding` takes the lead when no finder is sent, and its service the finder when no usta is ticked. `recordRemovedPart` and `qualityCheck` already took the lead. With no lead and no choice, `UstaRequiredError` is raised. R3 is unchanged: every row stores its usta, and the columns stay required.
+- **Per-service ustas in the panel:** each service row shows its ustas and an "Ustalar" toggle with the chips under the row.
+  - A tap on an unticked usta adds him at once.
+  - A tap on a ticked one asks "Niyə … çıxarılır?" in the footer, like the panel's other reasons.
+  - The last usta on a service cannot be taken off.
+  - Both go through `setServiceMechanics` with the set the panel showed (`expected`). A stale set is refused ("assignChanged"), and the same set chosen on two tablets is not a conflict. The function now locks the service's row first.
+  - The split is cleared as before (plan 04b), and the formen's screens never mention it.
+  - The `/ustalar` screen stays for the old job card, and now sends its expected set too.
+- **Lead change in the panel:** "Dəyiş" opens the picker in the footer, which does not scroll, so the current lead is always in view (C8). If services had the old lead as their only usta, the footer then asks "Bu işdə yalnız Vüqar işləyir", lists them, and offers "Bəli, işlər Sabir adına keçsin", "Xeyr, işlər qalsın" or "Geri". Services where someone else also works never follow.
+  - One call, `changeLead(tx, job, to, expected, follow)`, does it all in one transaction. It refuses if the lead or any following service changed elsewhere, and returns the services that moved. A followed usta's row is ended with the reason `audit.leadFollowed`.
+  - The toast "Geri al" (8 s) calls `changeLead` back with the services that moved, checked against what the change left. An undo back to "no usta yet" sets the lead to none.
+  - Records already written are never rewritten. Later forms default to the new lead (C4).
+- **The old job card** keeps its lead change ("Aparıcı ustanı dəyiş", checked as in W1) without the follow question. The panel is the place for it (D7).
+- **"Kilidlə"** replaces "Dəyiş" on the lock: the tablet bar, the sidebar and the tablet's home page (D8).
+
 ## Proof
 
 | # | Command or test | Proves |
 | --- | --- | --- |
 | P1 | `pnpm lint && pnpm typecheck`, `pnpm db:check` | clean |
 | P2 | `pnpm test` | lane thresholds; who a car waits on |
-| P3 | `pnpm test:db` | `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
-| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
+| P3 | `pnpm test:db` (W2: `tests/db/lead.db.test.ts`) | records default to the lead; a service's ustas checked against the set shown, a reason on removal, the split cleared; a lead change with the services that follow, refused when stale, undone exactly; `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
+| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`; W2: `e2e/tablet-lead.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
 | P5 | Tap counts after, for journeys 2, 3, 6 and 8; screenshots at 1280×800 | fewer taps than the synthesis's "today" column |
 
 ## Spec updates needed (Aykhan; Claude doesn't edit spec/)

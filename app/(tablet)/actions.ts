@@ -310,14 +310,18 @@ export async function saveFindingAction(form: FormData) {
   redirect(`/is/${jobId}`);
 }
 
-/** The ustas on one service (plan 04b, U1); taking one off needs the reason. */
+/**
+ * The ustas on one service (plan 04b, U1); taking one off needs the reason. Refused if
+ * another tablet changed them since the screen was drawn (plan 04d, D6).
+ */
 export async function serviceMechanicsAction(form: FormData) {
   const jobId = jobIdOf(form);
   const serviceId = text(form, "serviceId");
   if (!isUuid(serviceId)) redirect(`/is/${jobId}`);
   const back = `/is/${jobId}/ustalar?s=${serviceId}`;
   const ids = form.getAll("mechanicId").map(String).filter(isUuid);
-  await act(back, (tx) => setServiceMechanics(tx, serviceId, ids, text(form, "reason")));
+  const expected = form.getAll("expectedMechanicId").map(String).filter(isUuid);
+  await act(back, (tx) => setServiceMechanics(tx, serviceId, ids, text(form, "reason"), expected));
   redirect(`/is/${jobId}`);
 }
 

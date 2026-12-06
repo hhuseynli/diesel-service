@@ -7,12 +7,24 @@ import { Icon, type IconName } from "@/app/_ui/Icon";
 import { durationParts, formatDayTime } from "@/lib/format";
 import type { Bay, JobPanel, PanelCard } from "@/lib/intake/panel";
 import { formenMoves, primaryAction, STEP_OF, STEPS, type Move, type Step } from "@/lib/jobs/board";
+import { soleLeadServices } from "@/lib/jobs/ustas";
 
 // The car beside the board (plan 04c, K8): who and what, the steps it went through, and one
 // main action for its step. Switching cars swaps the content; the panel itself stays put.
-// A reason, when a move needs one, is asked for here, inline, never in a modal.
+// A reason, when a move needs one, is asked for here, inline, never in a modal. So are the
+// lead usta and whether the services follow him, in the footer, which never scrolls away
+// (plan 04d, D1, C8); each service's ustas change on its own row.
 
-export type Ask = { kind: "move"; move: Move } | { kind: "releaseBay" };
+type Service = JobPanel["services"][number];
+
+export type Ask =
+  | { kind: "move"; move: Move }
+  | { kind: "releaseBay" }
+  | { kind: "lead" }
+  /** The lead changes to `to`: do the services he was alone on follow? */
+  | { kind: "follow"; to: string; services: Service[] }
+  /** An usta comes off a service: why? */
+  | { kind: "removeUsta"; service: Service; usta: { id: string; name: string } };
 
 const OPEN_STATUSES = new Set([
   "QEBUL",
@@ -38,7 +50,8 @@ export function Detail({
   onAsk,
   onClose,
   onMove,
-  onUsta,
+  onLead,
+  onServiceUstas,
   onBay,
   onClearBay,
 }: {
@@ -55,8 +68,10 @@ export function Detail({
   onAsk: (ask: Ask | null) => void;
   onClose: () => void;
   onMove: (move: Move, reason?: string) => void;
-  /** The chosen usta and the one this panel showed (plan 04d, D6). */
-  onUsta: (mechanicId: string, shown: string | null) => void;
+  /** The new lead, the one this panel showed (D6), and the services that follow him. */
+  onLead: (mechanicId: string, shown: string | null, follow: string[]) => void;
+  /** A service's ustas from now on, checked against the ones shown; a reason if one leaves. */
+  onServiceUstas: (service: Service, mechanicIds: string[], reason: string) => void;
   onBay: (bayId: string, shown: string | null) => void;
   onClearBay: (reason: string) => void;
 }) {
@@ -66,11 +81,17 @@ export function Detail({
   const tj = useTranslations("job");
   const td = useTranslations("ui.durationShort");
   // Keyed by car, so another car opens with its pickers closed (the panel itself stays).
-  const [pickState, setPickState] = useState<{ id: string; kind: "usta" | "bay" } | null>(null);
+  // "bay", or the id of the service whose ustas are open.
+  const [pickState, setPickState] = useState<{ id: string; kind: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const picking = pickState?.id === card.id ? pickState.kind : null;
-  const setPicking = (kind: "usta" | "bay" | null) =>
-    setPickState(kind ? { id: card.id, kind } : null);
+  const setPicking = (kind: string | null) => setPickState(kind ? { id: card.id, kind } : null);
+  // A service's ustas open under its row: brought into view, never under the footer.
+  useEffect(() => {
+    if (picking && picking !== "bay") {
+      document.getElementById(`pd-ustas-${picking}`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [picking]);
   const copied = copiedId === card.id;
 
   const step = STEP_OF[card.status];
@@ -84,10 +105,23 @@ export function Detail({
   const last = detail?.events.at(-1);
   const freeBays = bays.filter((b) => !b.jobId || b.jobId === card.id);
   const open = OPEN_STATUSES.has(card.status);
-  // Ustas on the services besides the job's own usta (plan 04b, U1).
-  const alsoOn = [...new Set(detail?.services.flatMap((s) => s.ustas) ?? [])].filter(
-    (name) => name !== card.mechanic,
-  );
+  // The panel's own copy is updated at once after a change; the card follows on refresh.
+  const lead = detail?.mechanic ?? null;
+  const leadName = detail ? (lead?.name ?? null) : card.mechanic;
+  // Ustas on the services besides the lead (plan 04b, U1; plan 04d, D1).
+  const alsoOn = [
+    ...new Set(detail?.services.flatMap((s) => s.ustas.map((u) => u.name)) ?? []),
+  ].filter((name) => name !== leadName);
+  const nameOf = (id: string) => mechanics.find((m) => m.id === id)?.name ?? "";
+
+  /** A lead picked in the footer: asks first when services he was alone on would follow. */
+  const pickLead = (to: string) => {
+    if (to === lead?.id) return onAsk(null);
+    const sole = soleLeadServices(detail?.services ?? [], lead?.id ?? null);
+    if (sole.length > 0) return onAsk({ kind: "follow", to, services: sole });
+    onAsk(null);
+    onLead(to, lead?.id ?? null, []);
+  };
 
   const copyVin = async () => {
     try {
@@ -198,9 +232,9 @@ export function Detail({
           )}
         </Row>
 
-        <Row icon="wrench" label={t("detail.usta")}>
-          <span className="pd-row-main">
-            <strong>{card.mechanic ?? t("card.noUsta")}</strong>
+        <Row icon="wrench" label={t("detail.lead")}>
+          <span className="pd-row-main" data-testid="pd-lead">
+            <strong>{leadName ?? t("card.noUsta")}</strong>
             {alsoOn.length > 0 && (
               <span className="muted small">
                 {t("detail.alsoOn", { names: alsoOn.join(", ") })}
@@ -211,8 +245,9 @@ export function Detail({
             <button
               type="button"
               className="btn sm link-btn"
-              aria-expanded={picking === "usta"}
-              onClick={() => setPicking(picking === "usta" ? null : "usta")}
+              aria-expanded={ask?.kind === "lead" || ask?.kind === "follow"}
+              aria-label={t("detail.changeLead")}
+              onClick={() => onAsk(ask?.kind === "lead" ? null : { kind: "lead" })}
               // The change is checked against what the panel shows, so it waits for it (D6).
               disabled={offline || !detail}
             >
@@ -220,25 +255,6 @@ export function Detail({
             </button>
           )}
         </Row>
-        {picking === "usta" && (
-          <div className="pd-pick" role="group" aria-label={t("detail.chooseUsta")}>
-            {mechanics.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className="chip sm"
-                aria-pressed={detail?.mechanic?.id === m.id}
-                onClick={() => {
-                  setPicking(null);
-                  onUsta(m.id, detail?.mechanic?.id ?? null);
-                }}
-              >
-                <Icon name="check" size={16} stroke={2.4} />
-                {m.name}
-              </button>
-            ))}
-          </div>
-        )}
 
         {(bays.length > 0 || card.bay) && (
           <>
@@ -338,12 +354,67 @@ export function Detail({
         {detail && detail.services.length > 0 && (
           <Section title={t("detail.services")} count={detail.services.length}>
             <ul className="pd-list">
-              {detail.services.map((s) => (
-                <li key={s.id}>
-                  <span>{s.description}</span>
-                  <span className="muted small">{s.ustas.join(", ")}</span>
-                </li>
-              ))}
+              {detail.services.map((s) => {
+                const on = new Set(s.ustas.map((u) => u.id));
+                const editing = picking === s.id;
+                return (
+                  <li key={s.id} className="pd-service" data-testid="pd-service">
+                    <span className="pd-service-row">
+                      <span className="pd-service-text">
+                        <span>{s.description}</span>
+                        <span className="muted small" data-testid="service-ustas">
+                          {s.ustas.map((u) => u.name).join(", ") || t("detail.noServiceUsta")}
+                        </span>
+                      </span>
+                      {open && (
+                        <button
+                          type="button"
+                          className="btn sm link-btn"
+                          aria-expanded={editing}
+                          aria-label={t("detail.serviceUstas", { service: s.description })}
+                          onClick={() => setPicking(editing ? null : s.id)}
+                          disabled={offline}
+                        >
+                          <Icon name="users" size={18} />
+                          {t("detail.ustasToggle")}
+                        </button>
+                      )}
+                    </span>
+                    {editing && (
+                      <span
+                        id={`pd-ustas-${s.id}`}
+                        className="pd-pick pd-service-pick"
+                        role="group"
+                        aria-label={t("detail.serviceUstas", { service: s.description })}
+                      >
+                        {mechanics.map((m) => {
+                          const pressed = on.has(m.id);
+                          // A service keeps one usta at least (U1): the last one stays.
+                          const last = pressed && on.size === 1;
+                          return (
+                            <button
+                              key={m.id}
+                              type="button"
+                              className="chip sm"
+                              aria-pressed={pressed}
+                              disabled={offline || last}
+                              title={last ? t("detail.lastUsta") : undefined}
+                              onClick={() =>
+                                pressed
+                                  ? onAsk({ kind: "removeUsta", service: s, usta: m })
+                                  : onServiceUstas(s, [...on, m.id], "")
+                              }
+                            >
+                              <Icon name={pressed ? "check" : "plus"} size={16} stroke={2.4} />
+                              {m.name}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </Section>
         )}
@@ -385,7 +456,40 @@ export function Detail({
       </div>
 
       <footer className="pd-foot">
-        {ask ? (
+        {ask?.kind === "lead" ? (
+          <LeadPicker
+            mechanics={mechanics}
+            current={lead?.id ?? null}
+            onPick={pickLead}
+            onCancel={() => onAsk(null)}
+          />
+        ) : ask?.kind === "follow" ? (
+          <FollowQuestion
+            from={lead?.name ?? ""}
+            to={nameOf(ask.to)}
+            services={ask.services}
+            onAnswer={(follow) => {
+              onAsk(null);
+              onLead(ask.to, lead?.id ?? null, follow ? ask.services.map((s) => s.id) : []);
+            }}
+            onBack={() => onAsk({ kind: "lead" })}
+          />
+        ) : ask?.kind === "removeUsta" ? (
+          <ReasonForm
+            key={`${ask.service.id}-${ask.usta.id}`}
+            title={t("reason.title.removeUsta", {
+              name: ask.usta.name,
+              service: ask.service.description,
+            })}
+            hint={t("reason.hintUsta")}
+            onCancel={() => onAsk(null)}
+            onConfirm={(reason) => {
+              onAsk(null);
+              const rest = ask.service.ustas.map((u) => u.id).filter((id) => id !== ask.usta.id);
+              onServiceUstas(ask.service, rest, reason);
+            }}
+          />
+        ) : ask ? (
           <ReasonForm
             key={ask.kind === "move" ? ask.move.id : ask.kind}
             title={t(`reason.title.${ask.kind === "move" ? ask.move.id : "releaseBay"}`)}
@@ -528,12 +632,111 @@ function PrimaryAction({
   );
 }
 
+/**
+ * The lead usta, chosen in the footer (plan 04d, D1): it never scrolls out of view, and
+ * the current one is always among the chips (C8).
+ */
+function LeadPicker({
+  mechanics,
+  current,
+  onPick,
+  onCancel,
+}: {
+  mechanics: { id: string; name: string }[];
+  current: string | null;
+  onPick: (id: string) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations("panel");
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div className="pd-reason" onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <span className="pd-reason-title" id="pd-lead-title">
+        {t("detail.chooseLead")}
+      </span>
+      <div className="pd-lead-pick" role="group" aria-labelledby="pd-lead-title">
+        {mechanics.map((m, i) => (
+          <button
+            key={m.id}
+            ref={i === 0 ? first : undefined}
+            type="button"
+            className="chip sm"
+            aria-pressed={current === m.id}
+            onClick={() => onPick(m.id)}
+          >
+            <Icon name="check" size={16} stroke={2.4} />
+            {m.name}
+          </button>
+        ))}
+      </div>
+      <span className="muted small">{t("detail.leadHint")}</span>
+      <div className="btn-row">
+        <button type="button" className="btn neutral sm" onClick={onCancel}>
+          {t("reason.back")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** The lead changes: do the services the old lead was alone on go to the new one? */
+function FollowQuestion({
+  from,
+  to,
+  services,
+  onAnswer,
+  onBack,
+}: {
+  from: string;
+  to: string;
+  services: Service[];
+  onAnswer: (follow: boolean) => void;
+  onBack: () => void;
+}) {
+  const t = useTranslations("panel.follow");
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => yes.current?.focus(), []);
+  return (
+    <div
+      className="pd-reason"
+      role="group"
+      aria-labelledby="pd-follow-title"
+      data-testid="follow-question"
+      onKeyDown={(e) => e.key === "Escape" && onBack()}
+    >
+      <span className="pd-reason-title" id="pd-follow-title">
+        {t("title", { from, to, n: services.length })}
+      </span>
+      <ul className="pd-follow-list">
+        {services.map((s) => (
+          <li key={s.id}>{s.description}</li>
+        ))}
+      </ul>
+      <span className="muted small">{t("hint", { from })}</span>
+      <button ref={yes} type="button" className="btn primary sm" onClick={() => onAnswer(true)}>
+        {t("yes", { to })}
+      </button>
+      <div className="btn-row">
+        <button type="button" className="btn neutral sm" onClick={onBack}>
+          {t("back")}
+        </button>
+        <button type="button" className="btn outline sm" onClick={() => onAnswer(false)}>
+          {t("no")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ReasonForm({
   title,
+  hint,
   onCancel,
   onConfirm,
 }: {
   title: string;
+  hint?: string;
   onCancel: () => void;
   onConfirm: (reason: string) => void;
 }) {
@@ -563,7 +766,7 @@ function ReasonForm({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
       />
       <span id="pd-reason-hint" className="muted small">
-        {t("hint")}
+        {hint ?? t("hint")}
       </span>
       <div className="btn-row">
         <button type="button" className="btn neutral sm" onClick={onCancel}>

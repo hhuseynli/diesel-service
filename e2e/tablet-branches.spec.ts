@@ -146,8 +146,10 @@ test("a service done by two mechanics; one taken off with a reason (plan 04b)", 
   await page.getByLabel(az.job.what).fill("Kabina pilləkəni qırılıb");
   await page.getByLabel(az.job.mediaTile, { exact: true }).setInputFiles(photo("cab"));
   await page.getByLabel(az.job.service).fill("Pilləkənin qaynağı");
-  // The job's mechanic (MECHANIC_2 since the last test) is ticked; the other one joins.
+  // The job's lead (MECHANIC_2 since the last test) is the one line; "Dəyiş" opens the
+  // chips and the other one joins (plan 04d, D1).
   const ustas = page.getByRole("group", { name: az.job.serviceUstas });
+  await page.getByTestId("service-ustas-line").getByRole("button").click();
   await ustas.getByText(MECHANIC.name, { exact: true }).click();
   await t.button(az.ui.save).click();
   const service = page.getByTestId("services").getByRole("listitem").filter({
