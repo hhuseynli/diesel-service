@@ -27,6 +27,14 @@ function readPlace(): Place | null {
   }
 }
 
+function keep(user: string, path: string) {
+  try {
+    localStorage.setItem(PLACE, JSON.stringify({ user, path, savedAt: Date.now() }));
+  } catch {
+    // No storage: the PIN goes to the board, as before.
+  }
+}
+
 /** Remembers the screen the person signed in is on; once in the tablet layout. */
 export function PlaceKeeper({ user }: { user: string }) {
   const pathname = usePathname();
@@ -35,13 +43,23 @@ export function PlaceKeeper({ user }: { user: string }) {
     const q = new URLSearchParams(query);
     // A refusal shown then is not shown again on return.
     q.delete("e");
-    const path = q.size > 0 ? `${pathname}?${q}` : pathname;
-    try {
-      localStorage.setItem(PLACE, JSON.stringify({ user, path, savedAt: Date.now() }));
-    } catch {
-      // No storage: the PIN goes to the board, as before.
-    }
+    keep(user, q.size > 0 ? `${pathname}?${q}` : pathname);
   }, [user, pathname, query]);
+  // The address can change without a render yet (the board keeps the open card with
+  // replaceState), and the lock is a form: save the screen as it is at that moment too.
+  useEffect(() => {
+    const now = () => {
+      const q = new URLSearchParams(location.search);
+      q.delete("e");
+      keep(user, q.size > 0 ? `${location.pathname}?${q}` : location.pathname);
+    };
+    window.addEventListener("submit", now, true);
+    window.addEventListener("pagehide", now);
+    return () => {
+      window.removeEventListener("submit", now, true);
+      window.removeEventListener("pagehide", now);
+    };
+  }, [user]);
   return null;
 }
 
