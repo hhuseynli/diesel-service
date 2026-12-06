@@ -16,19 +16,27 @@ export const WORST_MECHANICS = [
   { id: "00000000-0000-4000-8000-000000000a07", name: "Şəhriyar Ağayev-Qüdrətli" },
 ];
 
+// The owner's fleet (PRODUCT.md), mostly light and medium trucks, with the workshop's own
+// spellings ("Ateko", "H45", "R200", "Larguse") and the longest names it writes.
 const CARS: [string | null, string | null, number | null][] = [
+  ["Isuzu", "NPR75 L-Series Long Wheelbase", 2019],
+  ["Hyundai", "HD78", 2016],
   ["Mercedes-Benz", "Sprinter 516 CDI", 2019],
-  ["MAN", "TGX 18.510", 2020],
-  ["Toyota", "Land Cruiser Prado", 2021],
-  ["Hyundai", "Tucson", 2022],
-  ["Kia", "Sportage", 2020],
-  ["Volkswagen", "Crafter 35 Kasten", 2018],
-  ["BMW", "X5", 2019],
-  ["Lada", "Niva", 2020],
-  ["Mercedes-Benz", "Actros 1845 LS", 2018],
-  [null, null, null],
-  ["DAF", "XF 480 FT", 2021],
+  ["Isuzu", "NQR90", 2018],
+  ["Mitsubishi", "Canter FE85DG", 2015],
+  ["Mercedes-Benz", "Ateko 1218", 2008],
+  ["Hyundai", "H45", 2014],
   ["Ford", "Transit Custom", 2017],
+  ["Mercedes-Benz", "Aksur 1840", 2006],
+  [null, null, null],
+  ["Hyundai", "EX8", 2022],
+  ["Isuzu", "NMR85", 2020],
+  ["Hyundai", "H100", 2012],
+  ["Hyundai", "County", 2011],
+  ["Mitsubishi", "R200", 2017],
+  ["Toyota", "Land Cruiser Prado", 2021],
+  ["Lada", "Larguse", 2020],
+  ["Infiniti", "FX37", 2012],
 ];
 
 const CLIENTS = [
