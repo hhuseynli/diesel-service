@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { PhotoTile } from "@/app/_ui/PhotoTile";
 import { TabletBar } from "@/app/_ui/TabletBar";
@@ -44,6 +45,7 @@ export default async function QualityCheckPage({
         right={
           <>
             <ErrorNote code={query.e} />
+            <FormDraft name="quality-check" />
             <span className="h-panel">{t("dashboardPhoto")}</span>
             <div className="tiles row">
               <PhotoTile

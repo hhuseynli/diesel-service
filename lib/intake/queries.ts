@@ -203,6 +203,8 @@ export interface JobCard {
   client: string;
   contractNumber: string | null;
   driver: string | null;
+  /** The driver's phone from intake, offered again at handover (plan 04d, D10). */
+  driverPhone: string | null;
   intakeKm: number | null;
   receivedBy: string;
   receivedAt: string;
@@ -262,6 +264,7 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
     client: string;
     contract_number: string | null;
     driver: string | null;
+    driver_phone: string | null;
     intake_km: number | null;
     received_by: string;
     received_at: string;
@@ -274,7 +277,8 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
   }>(sql`
     SELECT j.id, j.number, j.status, j.vehicle_id, v.make, v.model, j.vin_snapshot AS vin,
            coalesce(vp.plate_display, j.plate_snapshot) AS plate, c.name AS client,
-           k.number AS contract_number, ic.signer_name AS driver, r.value_km AS intake_km,
+           k.number AS contract_number, ic.signer_name AS driver, ic.signer_phone AS driver_phone,
+           r.value_km AS intake_km,
            rb.full_name AS received_by, j.created_at::text AS received_at,
            m.full_name AS mechanic, j.mechanic_id, j.complaints, j.cancel_reason,
            floor(extract(epoch FROM now() - (SELECT max(e.at) FROM job_status_events e
@@ -379,6 +383,7 @@ export async function jobCard(db: Db | Tx, jobId: string): Promise<JobCard | nul
     client: j.client,
     contractNumber: j.contract_number,
     driver: j.driver,
+    driverPhone: j.driver_phone,
     intakeKm: j.intake_km,
     receivedBy: j.received_by,
     receivedAt: j.received_at,

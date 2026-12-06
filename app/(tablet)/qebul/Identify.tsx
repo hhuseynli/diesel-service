@@ -9,7 +9,7 @@ import { StepBar } from "@/app/_ui/StepBar";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { getDb } from "@/lib/db/client";
 import { formatDate } from "@/lib/format";
-import { searchByPlate } from "@/lib/vehicles";
+import { isValidVin, searchByPlate, vinProblem, type VinProblem } from "@/lib/vehicles";
 import { identifyByQr, identifyByVin } from "../actions";
 import { href, type Params } from "./params";
 
@@ -22,6 +22,9 @@ export async function Identify({ params }: { params: Params }) {
   const mode = (MODES as readonly string[]).includes(params.m ?? "") ? params.m! : "code";
   // The plate is only a shortcut: every result leads to a VIN, and former plates say so.
   const plates = mode === "plate" && params.pl ? await searchByPlate(getDb(), params.pl) : [];
+  // A VIN typed wrong comes back in its field, with what is wrong with it (plan 04d, B4).
+  const typed = mode === "vin" ? params.vin : undefined;
+  const problem = typed && params.e === "invalidVin" ? vinProblem(typed) : null;
 
   return (
     <>
@@ -54,7 +57,7 @@ export async function Identify({ params }: { params: Params }) {
               </Link>
             ))}
           </nav>
-          <ErrorNote code={params.e} />
+          {problem ? <VinProblemNote problem={problem} /> : <ErrorNote code={params.e} />}
 
           {mode === "code" && (
             <form action={identifyByQr} className="inline">
@@ -83,6 +86,8 @@ export async function Identify({ params }: { params: Params }) {
                     className="input mono"
                     name="vin"
                     aria-label={t("searchVin")}
+                    defaultValue={typed}
+                    aria-invalid={problem ? true : undefined}
                     required
                     maxLength={17}
                     autoComplete="off"
@@ -94,6 +99,15 @@ export async function Identify({ params }: { params: Params }) {
                 </button>
               </div>
               <span className="small muted">{t("vinHint")}</span>
+            </form>
+          )}
+          {problem?.kind === "letters" && isValidVin(problem.fixed) && (
+            <form action={identifyByVin} className="inline">
+              <input type="hidden" name="vin" value={problem.fixed} />
+              <span className="mono">{problem.fixed}</span>
+              <button type="submit" className="btn outline">
+                {t("vinTryFixed")}
+              </button>
             </form>
           )}
 
@@ -168,4 +182,18 @@ export async function Identify({ params }: { params: Params }) {
       </main>
     </>
   );
+}
+
+/** What is wrong with the VIN typed, in the words of the screen (B4). */
+async function VinProblemNote({ problem }: { problem: VinProblem }) {
+  const t = await getTranslations("errors");
+  const title =
+    problem.kind === "letters"
+      ? t("vinLetters", {
+          found: problem.found.map((f) => t("vinAt", { char: f.char, n: f.position })).join(", "),
+        })
+      : problem.kind === "chars"
+        ? t("vinChars", { chars: problem.chars.join(" ") })
+        : t("vinLength", { n: problem.length });
+  return <Notice kind="error" role="alert" title={title} />;
 }

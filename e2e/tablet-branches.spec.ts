@@ -161,8 +161,10 @@ test("a service done by two mechanics; one taken off with a reason (plan 04b)", 
   await page.getByText(MECHANIC.name, { exact: true }).click();
   await t.button(az.ui.save).click();
   await expect(t.main().getByRole("alert")).toHaveText(az.errors.reasonRequired);
-  // The screen comes back as saved: both ticked again.
-  await page.getByText(MECHANIC.name, { exact: true }).click();
+  // The refusal keeps the chips as the formen left them (plan 04d, C2): only the reason.
+  await expect(page.getByTestId("draft-restored")).toBeVisible();
+  await expect(page.getByLabel(MECHANIC.name, { exact: true })).not.toBeChecked();
+  await expect(page.getByLabel(MECHANIC_2.name, { exact: true })).toBeChecked();
   await page.getByLabel(az.job.ustasReason).fill("Başqa maşına keçdi");
   await t.button(az.ui.save).click();
   await expect(service.getByTestId("service-ustas")).toHaveText(MECHANIC_2.name);

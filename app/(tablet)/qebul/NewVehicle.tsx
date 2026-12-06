@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { Notice } from "@/app/_ui/Notice";
 import { StepBar } from "@/app/_ui/StepBar";
@@ -26,6 +27,7 @@ export async function NewVehicle({ params }: { params: Params }) {
         >
           <section className="panel">
             <ErrorNote code={params.e} />
+            <FormDraft name={`intake-vehicle-${params.nv}`} />
             <div className="field">
               <span className="label">{t("searchVin")}</span>
               <span className="vin-locked">

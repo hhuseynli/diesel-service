@@ -89,7 +89,10 @@ test("a new car from intake to handover", async () => {
   await t.button(az.job.startWork).click();
   await t.status("TEMIRDE");
   await t.link(az.job.removedPart).click();
+  // Nothing is preselected: what happens to the part is the formen's answer (plan 04d, C5).
+  await expect(page.locator('input[name="disposition"]:checked')).toHaveCount(0);
   await page.getByLabel(az.job.otherPartName).fill("Köhnə əyləc diski");
+  await page.getByText(az.job.disp.RETURNED_TO_CLIENT, { exact: true }).click();
   await page.getByLabel(az.job.removedPhoto, { exact: true }).setInputFiles(photo("removed"));
   await t.button(az.ui.save).click();
   await expect(t.main().getByText("Köhnə əyləc diski")).toBeVisible();

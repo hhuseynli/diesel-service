@@ -3821,3 +3821,62 @@ button.pcard:active:not(:disabled) {
     }
   }
 }
+
+/* --- Nothing typed is lost (plan 04d, D5) -------------------------------------------- */
+
+/* Offline: links and "Saxla" wait for the connection, and say so. */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+html[data-offline] .screen a[href]:not([href^="tel:"]):not([href^="#"]),
+html[data-offline] .screen button[type="submit"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A tap held back offline points at the banner that explains it. */
+html[data-offline-held] .offline-banner,
+html[data-offline-held] .pbanner {
+  animation: offline-held 0.45s cubic-bezier(0.23, 1, 0.32, 1) 2;
+}
+
+@keyframes offline-held {
+  50% {
+    background: var(--amber-soft);
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-offline-held] .offline-banner,
+  html[data-offline-held] .pbanner {
+    animation: none;
+    background: var(--amber-soft);
+  }
+}
+
+/* A form's draft came back after a refusal, a lock or a dropped connection. */
+.draft-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.draft-note > span {
+  flex: 1;
+}

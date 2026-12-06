@@ -7,6 +7,7 @@ import { DbGuardError } from "@/lib/db/errors";
 import type { Tx } from "@/lib/db/types";
 import { isUuid } from "@/lib/db/uuid";
 import {
+  AssignmentChangedError,
   assignMechanic,
   ClientInputError,
   moveFromBoard,
@@ -27,6 +28,7 @@ export type Why =
   | "reasonRequired"
   | "conditionsMissing"
   | "changed"
+  | "assignChanged"
   | "bayTaken"
   | "signedOut"
   | "generic";
@@ -38,6 +40,7 @@ function why(e: unknown): Why {
   if (e instanceof ReasonRequiredError) return "reasonRequired";
   // The job changed on another device since the board was drawn.
   if (e instanceof MoveNotOfferedError) return "changed";
+  if (e instanceof AssignmentChangedError) return "assignChanged";
   if (e instanceof BayTakenError) return "bayTaken";
   if (e instanceof DbGuardError || e instanceof ClientInputError) return "conditionsMissing";
   console.error(e);
@@ -58,14 +61,32 @@ export async function moveCard(jobId: string, move: MoveId, reason = ""): Promis
   return run((tx) => moveFromBoard(tx, jobId, move, reason));
 }
 
-export async function setUsta(jobId: string, mechanicId: string): Promise<Result> {
-  if (!isUuid(jobId) || !isUuid(mechanicId)) return { ok: false, why: "generic" };
-  return run((tx) => assignMechanic(tx, jobId, mechanicId));
+/** A current value the panel showed: an id, or null for none (plan 04d, D6). */
+const shown = (id: string | null) => id === null || isUuid(id);
+
+/**
+ * The job's usta. `expected` is the usta the panel showed; if another tablet changed it
+ * since, the change is refused as "assignChanged" and the board refreshes (D6).
+ */
+export async function setUsta(
+  jobId: string,
+  mechanicId: string,
+  expected: string | null,
+): Promise<Result> {
+  if (!isUuid(jobId) || !isUuid(mechanicId) || !shown(expected)) {
+    return { ok: false, why: "generic" };
+  }
+  return run((tx) => assignMechanic(tx, jobId, mechanicId, expected));
 }
 
-export async function setBay(jobId: string, bayId: string): Promise<Result> {
-  if (!isUuid(jobId) || !isUuid(bayId)) return { ok: false, why: "generic" };
-  return run((tx) => assignBay(tx, jobId, bayId));
+/** The car's bay; `expected` is the bay the panel showed, as for the usta (D6). */
+export async function setBay(
+  jobId: string,
+  bayId: string,
+  expected: string | null,
+): Promise<Result> {
+  if (!isUuid(jobId) || !isUuid(bayId) || !shown(expected)) return { ok: false, why: "generic" };
+  return run((tx) => assignBay(tx, jobId, bayId, expected));
 }
 
 export async function clearBay(jobId: string, reason: string): Promise<Result> {

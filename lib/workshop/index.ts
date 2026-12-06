@@ -2,7 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { bayAssignments } from "@/db/schema";
 import { withReason } from "@/lib/audit";
 import type { Tx } from "@/lib/db/types";
-import { ClientInputError, ReasonRequiredError } from "@/lib/intake";
+import { AssignmentChangedError, ClientInputError, ReasonRequiredError } from "@/lib/intake";
 import { requirePermission } from "@/lib/permissions";
 
 // Which car stands on which bay (plan 04c, K9). The database enforces one car per bay and
@@ -19,8 +19,17 @@ function uniqueViolation(e: unknown): boolean {
   return false;
 }
 
-/** Puts a car on a bay; a car already on another bay moves, ending that row. */
-export async function assignBay(tx: Tx, jobId: string, bayId: string): Promise<void> {
+/**
+ * Puts a car on a bay; a car already on another bay moves, ending that row. `expected` is
+ * the bay the formen's screen showed for the car (null: none); if another tablet moved the
+ * car since, the move is refused instead of undoing theirs (plan 04d, D6).
+ */
+export async function assignBay(
+  tx: Tx,
+  jobId: string,
+  bayId: string,
+  expected?: string | null,
+): Promise<void> {
   await requirePermission(tx, "PLACE_CAR");
   const [current] = await tx
     .select({ id: bayAssignments.id, bayId: bayAssignments.bayId })
@@ -28,6 +37,9 @@ export async function assignBay(tx: Tx, jobId: string, bayId: string): Promise<v
     .where(and(eq(bayAssignments.jobOrderId, jobId), isNull(bayAssignments.endedAt)))
     .for("update");
   if (current?.bayId === bayId) return;
+  if (expected !== undefined && (current?.bayId ?? null) !== expected) {
+    throw new AssignmentChangedError("The car's bay changed since the screen was drawn");
+  }
   await withReason(tx, "audit.bayAssigned", async () => {
     if (current) await end(tx, current.id, "audit.bayMoved");
     try {

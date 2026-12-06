@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { Notice } from "@/app/_ui/Notice";
@@ -9,7 +10,8 @@ import { serviceMechanicsAction } from "../../../actions";
 import { loadJob } from "../load";
 
 // The ustas on one service (plan 04b, U1): ticked ones stay or join, the others come off
-// with a reason. Until HAZIR; the database refuses it after.
+// with a reason. Until HAZIR; the database refuses it after. A refusal keeps the chips and
+// the reason (FormDraft; plan 04d, D5).
 
 export default async function ServiceUstasPage({
   params,
@@ -38,6 +40,7 @@ export default async function ServiceUstasPage({
           <input type="hidden" name="serviceId" value={service.id} />
           <section className="panel scroll">
             <ErrorNote code={query.e} />
+            <FormDraft name={`ustas-${service.id}`} />
             <h2 className="h-panel">{service.description}</h2>
             <MechanicChips
               staff={staff}

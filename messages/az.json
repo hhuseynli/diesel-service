@@ -74,7 +74,8 @@
     "notTabletTitle": "Bu cihaz qeydiyyatda deyil",
     "retry": "Yenidən yoxla",
     "noStaff": "PIN-i olan işçi yoxdur. Rəhbərliyə müraciət edin.",
-    "pinWrong": "PIN səhvdir. Yenidən cəhd edin."
+    "pinWrong": "PIN səhvdir. Yenidən cəhd edin.",
+    "savedCut": "Planşet kilidləndiyi üçün son «Saxla» getmədi. PIN-dən sonra ekran yazdıqlarınızla birlikdə açılacaq."
   },
   "roles": {
     "OWNER": "Sahibkar",
@@ -296,7 +297,9 @@
     "mechanicHint": "Baxış və işlər bu ustanın adına yazılır. Sonra dəyişmək olar.",
     "broughtBy": "Maşını gətirən",
     "saveOpen": "Saxla və iş sifarişi aç",
-    "kindVoen": "{kind} · VÖEN <m>{voen}</m>"
+    "kindVoen": "{kind} · VÖEN <m>{voen}</m>",
+    "mechanicLater": "Sonra",
+    "vinTryFixed": "Bu VIN ilə axtar"
   },
   "job": {
     "title": "İş sifarişi {number}",
@@ -545,12 +548,35 @@
     "reasonRequired": "Səbəbi yazın.",
     "chooseMechanic": "Ustanı seçin.",
     "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz.",
-    "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz."
+    "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz.",
+    "assignChanged": "Bu təyinat başqa planşetdə dəyişdirilib. Yenilənmiş vəziyyətə baxıb yenidən seçin.",
+    "findingRequired": "Əvvəlcə nə tapıldığını yazın: iş və hissələr tapıntı ilə birlikdə saxlanılır.",
+    "choosePart": "Hansı hissənin çıxarıldığını seçin.",
+    "otherPartName": "Hissənin adını yazın.",
+    "chooseDisposition": "Köhnə hissə ilə nə ediləcəyini seçin.",
+    "vinLetters": "VIN-də I, O və Q hərfləri olmur, burada isə var: {found}. Yəqin ki, rəqəm nəzərdə tutulub (O → 0, I → 1).",
+    "vinAt": "{char} ({n}. simvol)",
+    "vinChars": "VIN yalnız latın hərfləri və rəqəmlərdən ibarətdir. Artıq simvollar: {chars}",
+    "vinLength": "VIN 17 simvoldur, {n} simvol yazılıb."
   },
   "app": {
     "brand": "Diesel Motors",
     "tagline": "Servis idarəetməsi",
-    "switchUser": "Dəyiş"
+    "switchUser": "Dəyiş",
+    "error": {
+      "title": "Bir şey alınmadı",
+      "body": "Səhifə açılmadı və ya məlumat göndərilmədi.",
+      "offlineTitle": "Bağlantı yoxdur",
+      "offlineBody": "Planşet şəbəkəyə qoşulmayıb. Bağlantı bərpa olunanda yenidən cəhd edin.",
+      "kept": "Formda yazdıqlarınız bu planşetdə saxlanılıb; ekran yenidən açılanda geri qayıdacaq.",
+      "retry": "Yenidən cəhd et",
+      "toBoard": "İş lövhəsinə qayıt"
+    },
+    "notFound": {
+      "title": "Səhifə tapılmadı",
+      "body": "Bu ünvanda səhifə yoxdur. Keçid köhnə ola bilər.",
+      "home": "Ana səhifəyə"
+    }
   },
   "ui": {
     "noPlate": "Nömrəsiz",
@@ -582,6 +608,11 @@
       "hoursMin": "{h} s {m} dəq",
       "days": "{d} gün",
       "daysHours": "{d} g {h} s"
+    },
+    "offline": "Bağlantı yoxdur. Keçidlər və «Saxla» bağlantı bərpa olunanda işləyəcək; yazdıqlarınız bu planşetdə qalır.",
+    "draft": {
+      "restored": "Yazdıqlarınız bərpa olundu. Yoxlayıb yenidən göndərin.",
+      "discard": "Təmizlə"
     }
   },
   "pay": {
@@ -795,7 +826,8 @@
       "offline": "Bağlantı yoxdur.",
       "signedOut": "Yenidən daxil olun.",
       "changed": "Maşının vəziyyəti başqa yerdə dəyişib; lövhə yeniləndi.",
-      "bayTaken": "Bu boks artıq tutulub."
+      "bayTaken": "Bu boks artıq tutulub.",
+      "assignChanged": "Başqa planşetdə dəyişdirilib; lövhə yeniləndi. Yenidən baxıb seçin."
     },
     "bays": {
       "free": "Boş",
@@ -855,5 +887,15 @@
       "work": "Təmirdə",
       "ready": "Hazır"
     }
+  },
+  "validation": {
+    "fill": "Bu xananı doldurun.",
+    "choose": "Variantlardan birini seçin.",
+    "tick": "Bu xananı işarələyin.",
+    "photo": "Şəkil çəkin.",
+    "email": "E-poçt ünvanı düzgün deyil.",
+    "number": "Rəqəm yazın.",
+    "range": "Rəqəm icazə verilən həddən kənardadır.",
+    "format": "Dəyər düzgün yazılmayıb."
   }
 }

@@ -70,6 +70,20 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
    - scroll cue and jump chips;
    - labels.
 
+## W1 as built (decisions Claude made inside D5, D6, D10)
+
+- **One way to keep a form: a draft on the tablet.** `app/_ui/FormDraft` saves each recording form (text, choices and photos as files) in IndexedDB, keyed by the person signed in, the screen's path and the form. "Saxla" marks it sent. It comes back when the page returns with `?e=` (React empties the form after an action, so it is put back after that), when the PIN returns to the screen, and after the Azerbaijani error screen's "Yenidən cəhd et". A sent draft is forgotten once another screen opens. Drafts older than a shift (8 h) are dropped. "Təmizlə" on the notice discards one. Nothing goes to the server, and timestamps stay the database's.
+- **The URL carries only step state, as before:** the VIN typed wrong (`vin`, like the plate search's `pl`), and `ph=1` for intake step 3 with the six photo ids already uploaded (`p`). "Davam et" keeps a photo unless its tile was retaken; `receiveVehicle` still checks each is fresh, by this formen and unused.
+- **Resume:** the tablet remembers who is on which screen (`localStorage`). The PIN returns the same person there; the server lets through only the tablet's own paths (`lib/auth/return-path.ts`). Anyone else starts on the board. A save that reaches a locked tablet goes to `/pin?next=<screen>` and its draft is handed back. The board keeps the open card in the address (`/isler?id=`), so the lock and a reload reopen it.
+- **The idle lock itself is unchanged:** typing does not reach the server, so a long form can still lock before "Saxla". The draft now covers that; a client-side "still here" ping is left for later.
+- **Offline is the browser's `navigator.onLine`:** links and form posts are held back (captured before Next and React see them), look disabled, and the banner under the bar says why and pulses on a held tap. The board keeps its own banner, which also covers a server it cannot reach.
+- **Browser checks speak Azerbaijani** through `setCustomValidity` on every failed check (the browser's bubble stays, with our text). The intake usta and the old part's fate rely on it.
+- **VIN typo:** the message names the slip (I, O, Q with their place, characters a VIN never has, or the length), and "Bu VIN ilə axtar" offers the VIN with I/O/Q read as digits.
+- **D6:** `assignMechanic` and `assignBay` take an optional expected value (null: none); the same choice made on two tablets is not a conflict. Taking a car off its bay is not checked: the intent does not depend on which bay it was. The panel waits for its data before "Dəyiş", and shows a change at once, so a second change is checked against it.
+- **C1:** `saveFinding` in lib saves the finding, its service and its parts in one go and refuses a service or parts without a finding, or a finding without a photo. "Nə tapıldı?" is required on the form too.
+- **C5:** "Başqa hissə" stays preselected only when the job has no parts requests, since it is then the only answer.
+- **D10, driver prefill:** done, small: the handover form offers the intake driver's name and phone.
+
 ## Proof
 
 | # | Command or test | Proves |
@@ -77,7 +91,7 @@ Each phase is a separate commit, green on lint, typecheck, unit and database tes
 | P1 | `pnpm lint && pnpm typecheck`, `pnpm db:check` | clean |
 | P2 | `pnpm test` | lane thresholds; who a car waits on |
 | P3 | `pnpm test:db` | `swapBays` (both cars move, refused when either moved); assignments refused when stale; an empty finding saves nothing; the lane-threshold setting |
-| P4 | `pnpm test:e2e` | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
+| P4 | `pnpm test:e2e` (W1: `e2e/tablet-nothing-lost.spec.ts`) | each phase's journey replayed: a refused save keeps the form; resume after the lock; offline guard; intake with the lead and a bay; a service's ustas changed in the panel; drag-and-hold to a free bay and a swap; a failed check's notes on the card; saving a recording screen returns to the open card |
 | P5 | Tap counts after, for journeys 2, 3, 6 and 8; screenshots at 1280×800 | fewer taps than the synthesis's "today" column |
 
 ## Spec updates needed (Aykhan; Claude doesn't edit spec/)

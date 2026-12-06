@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { Notice } from "@/app/_ui/Notice";
@@ -12,7 +13,8 @@ import { PartsRows } from "./PartsRows";
 
 // 4.1 Tapıntı əlavə et (spec 01, 3.6): a finding with its mechanic and evidence, the work
 // planned for it and the parts it needs. During work it becomes an Əlavə akt request; after
-// "Anbara göndər" a finding is corrected with a reason (?duzelt=<finding>).
+// "Anbara göndər" a finding is corrected with a reason (?duzelt=<finding>). Its service and
+// parts are saved only with a finding (plan 04d, C1); a refusal keeps everything (FormDraft).
 
 /** Evidence for a finding: a camera photo or a short video (spec 00, section 8). */
 const EVIDENCE = "image/jpeg,image/png,video/mp4";
@@ -43,6 +45,7 @@ export default async function FindingPage({
           {fixing && <input type="hidden" name="findingId" value={fixing.id} />}
           <section className="panel scroll">
             <ErrorNote code={query.e} />
+            <FormDraft name={fixing ? `fix-${fixing.id}` : "finding"} />
             <span className="h-panel">{t("info.mechanic")}</span>
             <MechanicChips staff={staff} selected={job.mechanicId} />
             <label htmlFor="what" className="h-panel">
@@ -54,7 +57,7 @@ export default async function FindingPage({
               rows={2}
               className="textarea"
               defaultValue={fixing?.description}
-              required={Boolean(fixing)}
+              required
             />
             <span className="h-panel">
               {t("media")} <span className="muted light">{t("mediaMin")}</span>

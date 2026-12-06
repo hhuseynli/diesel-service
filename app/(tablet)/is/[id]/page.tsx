@@ -330,6 +330,8 @@ export default async function JobPage({
           {staff.length > 0 && (
             <form action={assignMechanicAction} className="panel tight">
               <input type="hidden" name="jobId" value={job.id} />
+              {/* Refused if another tablet changed the usta since this was drawn (D6). */}
+              <input type="hidden" name="expectedMechanicId" value={job.mechanicId ?? ""} />
               <span className="label">{t("info.mechanic")}</span>
               <div className="chips">
                 {staff.map((m) => (

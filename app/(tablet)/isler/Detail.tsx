@@ -55,8 +55,9 @@ export function Detail({
   onAsk: (ask: Ask | null) => void;
   onClose: () => void;
   onMove: (move: Move, reason?: string) => void;
-  onUsta: (mechanicId: string) => void;
-  onBay: (bayId: string) => void;
+  /** The chosen usta and the one this panel showed (plan 04d, D6). */
+  onUsta: (mechanicId: string, shown: string | null) => void;
+  onBay: (bayId: string, shown: string | null) => void;
   onClearBay: (reason: string) => void;
 }) {
   const t = useTranslations("panel");
@@ -212,7 +213,8 @@ export function Detail({
               className="btn sm link-btn"
               aria-expanded={picking === "usta"}
               onClick={() => setPicking(picking === "usta" ? null : "usta")}
-              disabled={offline}
+              // The change is checked against what the panel shows, so it waits for it (D6).
+              disabled={offline || !detail}
             >
               {t("detail.reassign")}
             </button>
@@ -228,7 +230,7 @@ export function Detail({
                 aria-pressed={detail?.mechanic?.id === m.id}
                 onClick={() => {
                   setPicking(null);
-                  onUsta(m.id);
+                  onUsta(m.id, detail?.mechanic?.id ?? null);
                 }}
               >
                 <Icon name="check" size={16} stroke={2.4} />
@@ -256,7 +258,7 @@ export function Detail({
                     className="btn sm link-btn"
                     aria-expanded={picking === "bay"}
                     onClick={() => setPicking(picking === "bay" ? null : "bay")}
-                    disabled={offline}
+                    disabled={offline || !detail}
                   >
                     {detail?.bay ? t("detail.reassign") : t("detail.setBay")}
                   </button>
@@ -272,7 +274,7 @@ export function Detail({
                     aria-pressed={detail?.bay?.id === b.id}
                     onClick={() => {
                       setPicking(null);
-                      onBay(b.id);
+                      onBay(b.id, detail?.bay?.id ?? null);
                     }}
                   >
                     {b.code}

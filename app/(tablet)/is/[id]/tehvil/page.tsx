@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { Plate } from "@/app/_ui/Plate";
 import { SignaturePad } from "@/app/_ui/SignaturePad";
@@ -10,6 +11,7 @@ import { loadJob } from "../load";
 
 // 6.1 Təhvil-Təslim (spec 01, 3.7; plan 04, B11): what was done and what happens to the old
 // parts, then the person collecting the car signs. The act is numbered on "Təhvil ver".
+// The person who brought the car is offered first: usually the same driver (plan 04d, D10).
 
 export default async function HandoverPage({
   params,
@@ -69,15 +71,29 @@ export default async function HandoverPage({
           </section>
           <section className="panel" style={{ gap: 12 }}>
             <ErrorNote code={query.e} />
+            <FormDraft name="handover" />
             <span className="h-panel">{t("collector")}</span>
             <div className="grid-2" style={{ gap: 10 }}>
               <div className="field">
                 <label htmlFor="signerName">{ti("signerName")}</label>
-                <input id="signerName" className="input" name="signerName" required />
+                <input
+                  id="signerName"
+                  className="input"
+                  name="signerName"
+                  defaultValue={job.driver ?? undefined}
+                  required
+                />
               </div>
               <div className="field">
                 <label htmlFor="signerPhone">{ti("signerPhone")}</label>
-                <input id="signerPhone" className="input" name="signerPhone" type="tel" required />
+                <input
+                  id="signerPhone"
+                  className="input"
+                  name="signerPhone"
+                  type="tel"
+                  defaultValue={job.driverPhone ?? undefined}
+                  required
+                />
               </div>
             </div>
             <SignaturePad

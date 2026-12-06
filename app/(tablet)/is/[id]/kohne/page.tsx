@@ -1,16 +1,17 @@
 import { getTranslations } from "next-intl/server";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { PhotoTile } from "@/app/_ui/PhotoTile";
 import { TabletBar } from "@/app/_ui/TabletBar";
+import { DISPOSITIONS } from "@/lib/intake";
 import { removedPartAction } from "../../../actions";
 import { loadJob } from "../load";
 
 // 5.2 Köhnə hissə (spec 01, 3.7; R7): which part was replaced, by whom, its photo, and what
-// happens to it. The parts requested for the job are offered first.
-
-const DISPOSITIONS = ["RETURNED_TO_CLIENT", "DISPOSED", "WARRANTY_CLAIM"] as const;
+// happens to it. The parts requested for the job are offered first. Neither the part nor
+// what happens to it is preselected: the formen answers both (plan 04d, C5).
 
 export default async function RemovedPartPage({
   params,
@@ -35,11 +36,12 @@ export default async function RemovedPartPage({
           <input type="hidden" name="jobId" value={job.id} />
           <section className="panel scroll">
             <ErrorNote code={query.e} />
+            <FormDraft name="removed-part" />
             <span className="h-panel">{t("which")}</span>
             <div className="chips">
-              {parts.map((p, i) => (
+              {parts.map((p) => (
                 <label key={p} className="chip">
-                  <input type="radio" name="part" value={p} defaultChecked={i === 0} required />
+                  <input type="radio" name="part" value={p} required />
                   <Icon name="check" size={16} stroke={2.4} />
                   {p}
                 </label>
@@ -78,9 +80,9 @@ export default async function RemovedPartPage({
           </section>
           <section className="panel">
             <span className="h-panel">{t("fate")}</span>
-            {DISPOSITIONS.map((d, i) => (
+            {DISPOSITIONS.map((d) => (
               <label key={d} className="option">
-                <input type="radio" name="disposition" value={d} defaultChecked={i === 0} />
+                <input type="radio" name="disposition" value={d} required />
                 <span className="option-dot" aria-hidden="true">
                   <Icon name="check" size={16} stroke={2.4} />
                 </span>

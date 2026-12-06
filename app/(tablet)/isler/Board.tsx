@@ -9,11 +9,11 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
 import { useTranslations } from "next-intl";
 import { Icon } from "@/app/_ui/Icon";
+import { useOnline } from "@/app/_ui/Offline";
 import { formatDate } from "@/lib/format";
 import type { BoardData, JobPanel, PanelCard } from "@/lib/intake/panel";
 import {
@@ -92,11 +92,7 @@ export function Board({
   const [focusId, setFocusId] = useState<string | null>(null);
   const [flash, setFlash] = useState<Set<string>>(() => new Set(openJob ? [openJob] : []));
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const online = useSyncExternalStore(
-    subscribeOnline,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   const [unreachable, setUnreachable] = useState(false);
   const offline = !online || unreachable;
   const [announcement, setAnnouncement] = useState("");
@@ -322,11 +318,33 @@ export function Board({
 
   const why = (w: Why | "offline") => t(`why.${w}`);
 
-  const select = useCallback((id: string | null) => {
-    setSelectedId(id);
-    setAsk(null);
-    if (id) setFocusId(id);
-  }, []);
+  const select = useCallback(
+    (id: string | null) => {
+      setSelectedId(id);
+      setAsk(null);
+      if (id) setFocusId(id);
+      // The open car is kept in the address, so a reload or the PIN after a lock reopens
+      // it (plan 04d, D5). The new job's notes stay only while it is the one open.
+      if (frozen) return;
+      const here = `${location.pathname}${location.search}`;
+      const url = id === newJob && id ? here : id ? `/isler?id=${id}` : "/isler";
+      // Null state: Next takes it as the app's own change and updates its search params.
+      if (url !== here) history.replaceState(null, "", url);
+    },
+    [frozen, newJob],
+  );
+
+  // The car opened on arrival (a new intake, or back from another screen) may sit below
+  // the fold of its lane: bring it into view once (B6).
+  useEffect(() => {
+    if (!openJob) return;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(`card-${openJob}`)?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }, [openJob]);
 
   function laneLabel(lane: Lane | null): string {
     return lane ? t(`lanes.${lane}`) : tp("p5");
@@ -402,7 +420,11 @@ export function Board({
     performRef.current = perform;
   });
 
-  const panelAction = async (fn: () => Promise<{ ok: boolean; why?: Why }>, card: PanelCard) => {
+  const panelAction = async (
+    fn: () => Promise<{ ok: boolean; why?: Why }>,
+    card: PanelCard,
+    done?: (panel: JobPanel) => JobPanel,
+  ) => {
     if (frozen) return;
     let result: { ok: boolean; why?: Why };
     try {
@@ -410,6 +432,11 @@ export function Board({
     } catch {
       setUnreachable(true);
       result = { ok: false, why: "generic" };
+    }
+    // The panel shows the new value at once: a second change right after this one is
+    // checked against it, not against the value before (D6).
+    if (result.ok && done) {
+      setPanels((all) => (all[card.id] ? { ...all, [card.id]: done(all[card.id]!) } : all));
     }
     if (!result.ok) {
       toast(
@@ -671,10 +698,32 @@ export function Board({
             if (id) document.getElementById(`card-${id}`)?.focus();
           }}
           onMove={(move, reason) => void perform(selected.card, move, reason)}
-          onUsta={(id) => void panelAction(() => setUsta(selected.card.id, id), selected.card)}
-          onBay={(id) => void panelAction(() => setBay(selected.card.id, id), selected.card)}
+          onUsta={(id, shown) =>
+            void panelAction(
+              () => setUsta(selected.card.id, id, shown),
+              selected.card,
+              (p) => ({
+                ...p,
+                mechanic: { id, name: mechanics.find((m) => m.id === id)?.name ?? "" },
+              }),
+            )
+          }
+          onBay={(id, shown) =>
+            void panelAction(
+              () => setBay(selected.card.id, id, shown),
+              selected.card,
+              (p) => {
+                const bay = data.bays.find((b) => b.id === id);
+                return { ...p, bay: bay ? { id, code: bay.code, name: bay.name } : p.bay };
+              },
+            )
+          }
           onClearBay={(reason) =>
-            void panelAction(() => clearBay(selected.card.id, reason), selected.card)
+            void panelAction(
+              () => clearBay(selected.card.id, reason),
+              selected.card,
+              (p) => ({ ...p, bay: null }),
+            )
           }
         />
       )}
@@ -717,13 +766,4 @@ export function Board({
 /** A card's lane, or null once its car has left (handed over, closed). */
 function laneOf(c: PanelCard): Lane | null {
   return c.carReleased ? null : LANE_OF[c.status];
-}
-
-function subscribeOnline(onChange: () => void) {
-  window.addEventListener("online", onChange);
-  window.addEventListener("offline", onChange);
-  return () => {
-    window.removeEventListener("online", onChange);
-    window.removeEventListener("offline", onChange);
-  };
 }

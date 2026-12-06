@@ -21,6 +21,7 @@ import {
 } from "@/db/schema";
 import { withReason } from "@/lib/audit";
 import type { Db, Tx } from "@/lib/db/types";
+import { isUuid } from "@/lib/db/uuid";
 import { createDraft, submitDocument } from "@/lib/documents";
 import {
   moveJob,
@@ -68,6 +69,34 @@ export class ReasonRequiredError extends ClientInputError {}
 
 /** A VÖEN that is not 10 digits; an individual may leave it empty. */
 export class InvalidVoenError extends ClientInputError {}
+
+/**
+ * What the formen's screen showed is no longer so: another tablet changed the usta or the
+ * bay meanwhile (plan 04d, D6). Nothing is written; the board refreshes.
+ */
+export class AssignmentChangedError extends ClientInputError {}
+
+/** Services and parts belong to a finding: without "Nə tapıldı?" nothing is saved (C1). */
+export class FindingRequiredError extends ClientInputError {}
+
+/** A finding needs at least one photo or video (R2). */
+export class FindingPhotoRequiredError extends ClientInputError {}
+
+/** An old part is returned, disposed of or claimed: the formen says which (R7). */
+export class DispositionRequiredError extends ClientInputError {}
+
+/** The intake's "Usta sonra" chip: no usta yet, said on purpose (plan 04d, B1). */
+export const USTA_LATER = "later";
+
+/**
+ * The usta chosen at intake: an usta, or "later" said on purpose. Nothing is preselected,
+ * so an empty choice is refused rather than defaulted (plan 04d, B1).
+ */
+export function intakeUsta(value: string): string | undefined {
+  if (value === USTA_LATER) return undefined;
+  if (!isUuid(value)) throw new UstaRequiredError("Choose the usta, or say it comes later");
+  return value;
+}
 
 /** How the car was matched to its VIN (3.2; R8). */
 export type VinCheck = "LAST6_CONFIRMED" | "NEW_VEHICLE";
@@ -280,9 +309,31 @@ export async function correctFinding(
   return row!.id;
 }
 
-/** The job's mechanic, chosen at intake or later (3.6, "Select the mechanic"). */
-export async function assignMechanic(tx: Tx, jobId: string, mechanicId: string): Promise<void> {
+/**
+ * The job's mechanic, chosen at intake or later (3.6, "Select the mechanic"). `expected` is
+ * the mechanic the formen's screen showed (null: none). If another tablet changed it since,
+ * the change is refused instead of overwriting theirs (plan 04d, D6).
+ */
+export async function assignMechanic(
+  tx: Tx,
+  jobId: string,
+  mechanicId: string,
+  expected?: string | null,
+): Promise<void> {
   await requirePermission(tx, "RECORD_INSPECTION");
+  if (expected !== undefined) {
+    const [job] = await tx
+      .select({ mechanicId: jobOrders.mechanicId })
+      .from(jobOrders)
+      .where(eq(jobOrders.id, jobId))
+      .for("update");
+    const current = job?.mechanicId ?? null;
+    // Someone else chose the same usta: nothing to change, nothing to refuse.
+    if (current === mechanicId) return;
+    if (current !== expected) {
+      throw new AssignmentChangedError("The job's usta changed since the screen was drawn");
+    }
+  }
   await withReason(tx, "audit.mechanicAssigned", () =>
     tx.update(jobOrders).set({ mechanicId }).where(eq(jobOrders.id, jobId)),
   );
@@ -373,6 +424,49 @@ export async function addPartsRequest(
   return row!.id;
 }
 
+/** One "Saxla" on the finding form (4.1): the finding with its evidence, its work, its parts. */
+export interface FindingInput {
+  mechanicId: string;
+  description: string;
+  attachmentIds: string[];
+  /** A correction of an earlier finding, with the reason (3.6). */
+  corrects?: { findingId: string; reason: string };
+  /** The work it needs and the ustas on it; none ticked means the finding's usta. */
+  service?: { description: string; mechanicIds: string[] };
+  parts?: { description: string; quantity: string; unitHint?: string }[];
+}
+
+/**
+ * Saves a finding (or its correction), then the service and parts it needs, all or
+ * nothing. A service or parts without a finding are refused: on their own they would be
+ * invisible on the job card and to the warehouse (plan 04d, C1).
+ */
+export async function saveFinding(tx: Tx, jobId: string, input: FindingInput): Promise<string> {
+  await requirePermission(tx, "RECORD_INSPECTION");
+  if (input.description.trim() === "") {
+    throw new FindingRequiredError("Services and parts are saved with their finding");
+  }
+  if (!isUuid(input.mechanicId)) throw new UstaRequiredError("A finding names its usta (R3)");
+  if (input.attachmentIds.length === 0) {
+    throw new FindingPhotoRequiredError("A finding needs at least one photo or video (R2)");
+  }
+  const id = input.corrects
+    ? await correctFinding(tx, input.corrects.findingId, input, input.corrects.reason)
+    : await addFinding(tx, jobId, input);
+  const service = input.service?.description.trim();
+  if (service) {
+    const ustas = input.service!.mechanicIds;
+    await addPlannedService(tx, jobId, {
+      description: service,
+      mechanicIds: ustas.length > 0 ? ustas : [input.mechanicId],
+    });
+  }
+  for (const part of input.parts ?? []) {
+    if (part.description.trim()) await addPartsRequest(tx, jobId, part);
+  }
+  return id;
+}
+
 /** "Anbara göndər": the parts list goes to the warehouse queue (BAXIS). */
 export async function sendToWarehouse(tx: Tx, jobId: string): Promise<void> {
   await moveJob(tx, jobId, "BAXIS", "audit.sentToWarehouse");
@@ -440,17 +534,25 @@ async function workMechanic(tx: Tx, jobId: string, chosen?: string): Promise<str
   return job.mechanicId;
 }
 
+/** What happens to an old part (R7), in screen order. */
+export const DISPOSITIONS = ["RETURNED_TO_CLIENT", "DISPOSED", "WARRANTY_CLAIM"] as const;
+export type Disposition = (typeof DISPOSITIONS)[number];
+
 export async function recordRemovedPart(
   tx: Tx,
   jobId: string,
   input: {
     description: string;
     photoId: string;
-    disposition: "RETURNED_TO_CLIENT" | "DISPOSED" | "WARRANTY_CLAIM";
+    disposition: Disposition;
     mechanicId?: string;
   },
 ): Promise<string> {
   await requirePermission(tx, "RECORD_INSPECTION");
+  // Nothing is preselected on the form, so a missing answer is the formen's to give (C5).
+  if (!DISPOSITIONS.includes(input.disposition)) {
+    throw new DispositionRequiredError("Say what happens to the old part");
+  }
   const mechanicId = await workMechanic(tx, jobId, input.mechanicId);
   const [row] = await tx
     .insert(removedParts)

@@ -6,24 +6,26 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { vehicles } from "@/db/schema";
 import { storeAttachment } from "@/lib/attachments";
 import { NotSignedInError, type SessionUser } from "@/lib/auth";
-import { withSessionActor } from "@/lib/auth/context";
+import { getDeviceToken, withSessionActor } from "@/lib/auth/context";
+import { safeReturnPath } from "@/lib/auth/return-path";
 import { DbGuardError } from "@/lib/db/errors";
 import type { Tx } from "@/lib/db/types";
 import { isUuid } from "@/lib/db/uuid";
 import { FileRejectedError } from "@/lib/files";
 import {
-  addFinding,
-  addPartsRequest,
-  addPlannedService,
+  AssignmentChangedError,
   setServiceMechanics,
   assignMechanic,
   checkOdometer,
   ClientInputError,
-  correctFinding,
   createClient,
+  DispositionRequiredError,
   findByQrToken,
+  FindingPhotoRequiredError,
+  FindingRequiredError,
   handOver,
   INTAKE_SLOTS,
+  intakeUsta,
   IntakePhotoReusedError,
   InvalidVoenError,
   ReasonRequiredError,
@@ -34,8 +36,10 @@ import {
   receiveVehicle,
   recordRemovedPart,
   reprintSticker,
+  saveFinding,
   sendToWarehouse,
   startWork,
+  type Disposition,
 } from "@/lib/intake";
 import { cancelJob, ContractDecisionRequiredError, OpenJobExistsError } from "@/lib/jobs";
 import { PermissionError, requirePermission } from "@/lib/permissions";
@@ -43,6 +47,8 @@ import { createVehicle, isValidVin, normalizeVin, recordPlate } from "@/lib/vehi
 
 // Server actions for the formen's tablet (spec 01; plan 04). Each runs as the signed-in
 // user (withSessionActor); a known refusal returns to the page as a translation key (?e=).
+// The form's values are not sent back: the page keeps them as a draft on the tablet and
+// puts them back after a refusal, a lock or a dropped connection (app/_ui/FormDraft).
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
@@ -57,6 +63,10 @@ function errorKey(e: unknown): string {
   if (e instanceof InvalidVoenError) return "voenInvalid";
   if (e instanceof ReasonRequiredError) return "reasonRequired";
   if (e instanceof UstaRequiredError) return "chooseMechanic";
+  if (e instanceof AssignmentChangedError) return "assignChanged";
+  if (e instanceof FindingRequiredError) return "findingRequired";
+  if (e instanceof FindingPhotoRequiredError) return "findingNeedsPhoto";
+  if (e instanceof DispositionRequiredError) return "chooseDisposition";
   if (e instanceof DbGuardError) return "conditionsMissing";
   if (e instanceof ClientInputError) return "invalidInput";
   return "generic";
@@ -81,17 +91,26 @@ function jobIdOf(form: FormData): string {
 /**
  * Runs fn as the signed-in user in one transaction. A redirect from inside fn rolls the
  * transaction back and is passed on; a known refusal goes back to `back` with its key.
+ * A tablet that locked meanwhile goes to the PIN, which returns to `back` with the form's
+ * draft (plan 04d, D5).
  */
 async function act<T>(back: string, fn: (tx: Tx, user: SessionUser) => Promise<T>): Promise<T> {
   try {
     return await withSessionActor(fn);
   } catch (e) {
     unstable_rethrow(e);
-    if (e instanceof NotSignedInError) redirect("/");
+    if (e instanceof NotSignedInError) redirect(await signInAgain(back));
     const key = errorKey(e);
     if (key === "generic") console.error(e);
     redirect(withError(back, key));
   }
+}
+
+/** The PIN screen, told where to return, on a tablet; elsewhere the sign-in page. */
+async function signInAgain(back: string): Promise<string> {
+  if (!(await getDeviceToken())) return "/";
+  const next = safeReturnPath(back);
+  return next ? `/pin?next=${encodeURIComponent(next)}` : "/pin";
 }
 
 async function fileBytes(file: FormDataEntryValue | null) {
@@ -133,7 +152,10 @@ export async function identifyByQr(form: FormData) {
 
 export async function identifyByVin(form: FormData) {
   const vin = normalizeVin(text(form, "vin"));
-  if (!isValidVin(vin)) redirect("/qebul?e=invalidVin");
+  // The VIN tab stays open with what was typed; the page names what is wrong (B4).
+  if (!isValidVin(vin)) {
+    redirect(`/qebul?m=vin&vin=${encodeURIComponent(vin.slice(0, 40))}&e=invalidVin`);
+  }
   const [v] = await act("/qebul", (tx) =>
     tx.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.vin, vin)),
   );
@@ -181,9 +203,15 @@ export async function createClientAction(form: FormData) {
   redirect(`${back}&c=${id}`);
 }
 
+/**
+ * 3.2 "Davam et": the six photos and the odometer. A photo already uploaded on this intake
+ * (back from step 4) is kept unless it was taken again; receiveVehicle checks at "Saxla"
+ * that each is fresh, by this formen and unused (plan 04d, B2).
+ */
 export async function uploadIntakePhotos(form: FormData) {
   const back = intakeBack(form);
-  const vehicleId = new URLSearchParams(back.split("?")[1]).get("v") ?? "";
+  const query = new URLSearchParams(back.split("?")[1]);
+  const vehicleId = query.get("v") ?? "";
   const km = kilometres(text(form, "km"));
   const reason = text(form, "reason");
   const ids = await act(back, async (tx) => {
@@ -193,13 +221,19 @@ export async function uploadIntakePhotos(form: FormData) {
     const out: string[] = [];
     for (const slot of INTAKE_SLOTS) {
       const file = await fileBytes(form.get(`photo_${slot}`));
-      if (!file) redirect(withError(back, "photosMissing"));
-      out.push((await storeAttachment(tx, file)).id);
+      const kept = text(form, `kept_${slot}`);
+      if (file) out.push((await storeAttachment(tx, file)).id);
+      else if (isUuid(kept)) out.push(kept);
+      else redirect(withError(back, "photosMissing"));
     }
     return out;
   });
-  const r = reason ? `&r=${encodeURIComponent(reason)}` : "";
-  redirect(`${back}&p=${ids.join(".")}&km=${km}${r}`);
+  query.set("p", ids.join("."));
+  query.set("km", String(km));
+  if (reason) query.set("r", reason);
+  else query.delete("r");
+  query.delete("ph");
+  redirect(`/qebul?${query}`);
 }
 
 export async function saveIntake(form: FormData) {
@@ -215,7 +249,8 @@ export async function saveIntake(form: FormData) {
       vehicleId: params.get("v")!,
       contragentId: params.get("c")!,
       formenId: user.userId,
-      mechanicId: text(form, "mechanicId") || undefined,
+      // Chosen on purpose, or "later" on purpose: never a silent default (B1).
+      mechanicId: intakeUsta(text(form, "mechanicId")),
       complaints: text(form, "complaints"),
       ownerChanged: params.has("oc") ? params.get("oc") === "1" : undefined,
       contractDecision:
@@ -252,37 +287,25 @@ export async function saveFindingAction(form: FormData) {
   const jobId = jobIdOf(form);
   const findingId = text(form, "findingId");
   const back = `/is/${jobId}/tapinti${findingId ? `?duzelt=${encodeURIComponent(findingId)}` : ""}`;
+  const qtys = form.getAll("partQty").map(String);
+  const units = form.getAll("partUnit").map(String);
   await act(back, async (tx) => {
     await requirePermission(tx, "RECORD_INSPECTION");
-    const description = text(form, "description");
-    const ids = await storeFiles(tx, form, "files");
-    if (description || findingId) {
-      if (ids.length === 0) redirect(withError(back, "findingNeedsPhoto"));
-      const input = { mechanicId: text(form, "mechanicId"), description, attachmentIds: ids };
-      if (findingId) await correctFinding(tx, findingId, input, text(form, "reason"));
-      else await addFinding(tx, jobId, input);
-    }
-    const service = text(form, "service");
-    if (service) {
-      // The ustas ticked for the service; none ticked means the finding's mechanic.
-      const ustas = form.getAll("serviceMechanicId").map(String).filter(Boolean);
-      const mechanicId = text(form, "mechanicId");
-      await addPlannedService(tx, jobId, {
-        description: service,
-        mechanicIds: ustas.length > 0 ? ustas : mechanicId ? [mechanicId] : [],
-      });
-    }
-    const names = form.getAll("partName").map(String);
-    const qtys = form.getAll("partQty").map(String);
-    const units = form.getAll("partUnit").map(String);
-    for (const [i, name] of names.entries()) {
-      if (!name.trim()) continue;
-      await addPartsRequest(tx, jobId, {
-        description: name,
+    return saveFinding(tx, jobId, {
+      mechanicId: text(form, "mechanicId"),
+      description: text(form, "description"),
+      attachmentIds: await storeFiles(tx, form, "files"),
+      corrects: findingId ? { findingId, reason: text(form, "reason") } : undefined,
+      service: {
+        description: text(form, "service"),
+        mechanicIds: form.getAll("serviceMechanicId").map(String).filter(isUuid),
+      },
+      parts: form.getAll("partName").map((name, i) => ({
+        description: String(name),
         quantity: (qtys[i] ?? "1").trim().replace(",", ".") || "1",
         unitHint: units[i] ?? "",
-      });
-    }
+      })),
+    });
   });
   redirect(`/is/${jobId}`);
 }
@@ -298,9 +321,13 @@ export async function serviceMechanicsAction(form: FormData) {
   redirect(`/is/${jobId}`);
 }
 
+/** The job card's "Ustanı dəyiş": refused if another tablet changed the usta since (D6). */
 export async function assignMechanicAction(form: FormData) {
   const jobId = jobIdOf(form);
-  await act(`/is/${jobId}`, (tx) => assignMechanic(tx, jobId, text(form, "mechanicId")));
+  const expected = text(form, "expectedMechanicId");
+  await act(`/is/${jobId}?mech=1`, (tx) =>
+    assignMechanic(tx, jobId, text(form, "mechanicId"), isUuid(expected) ? expected : null),
+  );
   redirect(`/is/${jobId}`);
 }
 
@@ -322,17 +349,17 @@ export async function removedPartAction(form: FormData) {
   const back = `/is/${jobId}/kohne`;
   await act(back, async (tx) => {
     await requirePermission(tx, "RECORD_INSPECTION");
+    // Neither the part nor its fate is preselected (C5): an empty answer is asked again.
     const part = text(form, "part");
-    const description = part === "other" || !part ? text(form, "otherPart") : part;
-    if (!description) redirect(withError(back, "invalidInput"));
+    const description = part === "other" ? text(form, "otherPart") : part;
+    if (!description) redirect(withError(back, part === "other" ? "otherPartName" : "choosePart"));
     const photo = await fileBytes(form.get("photo"));
     if (!photo) redirect(withError(back, "photosMissing"));
     const { id } = await storeAttachment(tx, photo);
     return recordRemovedPart(tx, jobId, {
       description,
       photoId: id,
-      disposition: text(form, "disposition") as
-        "RETURNED_TO_CLIENT" | "DISPOSED" | "WARRANTY_CLAIM",
+      disposition: text(form, "disposition") as Disposition,
       mechanicId: text(form, "mechanicId") || undefined,
     });
   });
