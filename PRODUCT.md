@@ -42,10 +42,10 @@ and payments. Source: `intent/00-backbone.md`.
   - **Mercedes-Benz:** Sprinter, Atego, Axor, E-Class, C-Class.
   - **Isuzu:** NKR55, NPR66, NPR75, NQR, NMR85.
   - **Ford:** Transit, Transit Custom, Transit Connect, Fusion.
-  - **Mitsubishi:** L200 (written "R200"; to confirm), Canter.
+  - **Mitsubishi:** L200 (written "R200"), Canter.
   - **Hyundai:**
     - H100;
-    - HD35, HD45 (written "H45"; to confirm), HD65, HD72, HD78, Mighty, EX8, EX9 (the HD and EX names are the Mighty's export names);
+    - HD35, HD45 (written "H45"), HD65, HD72, HD78, Mighty, EX8, EX9 (the HD and EX names are the Mighty's export names);
     - HD120, County;
     - Elantra, Sonata, Grandeur, Accent.
   - **Toyota:** Corolla, Land Cruiser Prado, Camry.

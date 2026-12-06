@@ -5,7 +5,7 @@ import { atProvider, canonicalModel, truckAtProvider } from "./models";
 
 describe("canonicalModel", () => {
   it("names the Hyundai Mighty by its export names", () => {
-    for (const m of ["HD35", "HD45", "HD 65", "hd72", "HD78", "EX8", "EX9"]) {
+    for (const m of ["HD35", "HD45", "H45", "HD 65", "hd72", "HD78", "EX8", "EX9"]) {
       expect(canonicalModel("Hyundai", m)).toBe("Mighty");
     }
     expect(canonicalModel("Hyundai", "HD120")).toBe("HD120");

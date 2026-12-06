@@ -9,7 +9,8 @@ type Rule = { make: RegExp; model: RegExp; to: string };
  * know it by. Hyundai's HD35–HD78 and EX8/EX9 are the export names of the Mighty.
  */
 const ALIASES: Rule[] = [
-  { make: /^hyundai$/, model: /^(hd ?(35|45|65|72|78)|ex ?[89])\b/, to: "Mighty" },
+  // "H45" is how the workshop writes the HD45 (owner, 2026-12-06).
+  { make: /^hyundai$/, model: /^(hd ?(35|45|65|72|78)|h ?45|ex ?[89])\b/, to: "Mighty" },
   { make: /^hyundai$/, model: /^h ?-?100\b/, to: "H100" },
   { make: /^(mercedes|mercedes-?benz)$/, model: /^ateko\b/, to: "Atego" },
   { make: /^(mercedes|mercedes-?benz)$/, model: /^aksu?r\b/, to: "Axor" },
@@ -18,7 +19,7 @@ const ALIASES: Rule[] = [
   { make: /^ford$/, model: /^custom\b/, to: "Transit Custom" },
   { make: /^ford$/, model: /^connect\b/, to: "Transit Connect" },
   { make: /^lada$/, model: /^largu(s|se)\b/, to: "Largus" },
-  // Written "R200" in the workshop; the pickup is the L200 (owner to confirm).
+  // Written "R200" in the workshop: the L200 pickup (owner, 2026-12-06).
   { make: /^mitsubishi$/, model: /^r ?200\b/, to: "L200" },
 ];
 
