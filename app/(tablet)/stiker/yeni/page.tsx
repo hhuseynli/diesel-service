@@ -25,10 +25,13 @@ export default async function ReprintPage({
   if (!vehicle) notFound();
   const t = await getTranslations("sticker");
   const tu = await getTranslations("ui");
-  const backHref = back && /^\/(is\/|qebul\?)/.test(back) ? back : "/isler";
+  const backHref = back && /^\/(is\/|isler\?id=|qebul\?)/.test(back) ? back : "/isler";
   return (
     <>
-      <TabletBar back={{ href: backHref, label: tu("back") }} title={t("reprintTitle")} />
+      <TabletBar
+        back={{ href: backHref, label: vehicle.plate ?? tu("back") }}
+        title={t("reprintTitle")}
+      />
       <main className="frame">
         <form action={reprintStickerAction} className="main">
           <input type="hidden" name="vehicleId" value={vehicle.id} />

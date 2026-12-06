@@ -1,15 +1,17 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { ErrorNote } from "@/app/_ui/ErrorNote";
+import { FormDraft } from "@/app/_ui/FormDraft";
 import { Icon } from "@/app/_ui/Icon";
 import { MechanicChips } from "@/app/_ui/MechanicChips";
 import { Notice } from "@/app/_ui/Notice";
 import { TabletBar } from "@/app/_ui/TabletBar";
 import { serviceMechanicsAction } from "../../../actions";
-import { loadJob } from "../load";
+import { loadJob, panelBack } from "../load";
 
 // The ustas on one service (plan 04b, U1): ticked ones stay or join, the others come off
-// with a reason. Until HAZIR; the database refuses it after.
+// with a reason. Until HAZIR; the database refuses it after. A refusal keeps the chips and
+// the reason (FormDraft; plan 04d, D5). The same change is inline on the board's panel (D1).
 
 export default async function ServiceUstasPage({
   params,
@@ -27,7 +29,7 @@ export default async function ServiceUstasPage({
 
   return (
     <>
-      <TabletBar back={{ href: `/is/${job.id}`, label: job.number }} title={t("ustasTitle")} />
+      <TabletBar back={panelBack(job, tu("noPlate"))} title={t("ustasTitle")} />
       <main className="frame">
         <form
           action={serviceMechanicsAction}
@@ -36,8 +38,13 @@ export default async function ServiceUstasPage({
         >
           <input type="hidden" name="jobId" value={job.id} />
           <input type="hidden" name="serviceId" value={service.id} />
+          {/* Refused if another tablet changed the ustas since this was drawn (D6). */}
+          {service.ustas.map((u) => (
+            <input key={u.id} type="hidden" name="expectedMechanicId" value={u.id} />
+          ))}
           <section className="panel scroll">
             <ErrorNote code={query.e} />
+            <FormDraft name={`ustas-${service.id}`} />
             <h2 className="h-panel">{service.description}</h2>
             <MechanicChips
               staff={staff}

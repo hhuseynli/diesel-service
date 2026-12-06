@@ -714,6 +714,39 @@ label:has(input:focus-visible) {
   font-size: 17px;
 }
 
+/* ---- A record's usta as one line (plan 04d, D1) -------------------------------------------- */
+
+.usta-line {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.usta-line-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.usta-line-row > .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.usta-line-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Chips (radio and checkbox) ---------------------------------------------------------------- */
 
 .chips {
@@ -2462,10 +2495,12 @@ a.result:hover {
   line-height: 22px;
 }
 
+/* The strip fits on one line at 1280 px with the panel open (plan 04d, D9); narrower, it
+   scrolls sideways, and the fade at its right edge says so. */
 .pstrip {
   display: flex;
   grid-area: strip;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   padding: 0 12px 12px 20px;
   overflow-x: auto;
@@ -2476,15 +2511,15 @@ a.result:hover {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   height: 44px;
-  padding: 0 8px 0 14px;
+  padding: 0 6px 0 11px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
@@ -2495,13 +2530,18 @@ a.result:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
+  min-width: 28px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 6px;
   border-radius: 7px;
   background: var(--gray);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+}
+
+.pstrip[data-more] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
 }
 
 .pfilter[data-zero] {
@@ -2526,6 +2566,19 @@ a.result:hover {
 
 .pfilter[aria-pressed="true"] .num {
   background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+/* "Gecikən" pressed: as clear as the others, its count still readable (plan 04d, D9). The
+   unpressed red rule above is as specific, so this one comes after it. */
+.pfilter.late[aria-pressed="true"] {
+  border-color: var(--err-strong);
+  background: var(--err-strong);
+  color: #fff;
+}
+
+.pfilter.late[aria-pressed="true"] .num {
+  background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
 
@@ -2696,9 +2749,11 @@ a.result:hover {
 }
 
 @container cards (max-width: 279px) {
+  /* The plate keeps the first line to itself; the timer, with whom the car waits on, sits
+     beside the vehicle, which gives way first (plan 04d, D4). */
   .pcard {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "plate time" "vehicle vehicle" "meta meta";
+    grid-template-areas: "plate plate" "vehicle time" "meta meta";
   }
 }
 
@@ -2742,29 +2797,58 @@ button.pcard:active:not(:disabled) {
   will-change: transform;
 }
 
+/* Changed elsewhere (plan 04d, D9): a clear flash that holds, then fades; the mark on the
+   left edge stays until the formen opens the car. Refreshes wait for every finger, so
+   neither starts under one (K10). */
 .pcard[data-flash]::after {
   content: "";
   position: absolute;
-  inset: -1px;
-  border: 2px solid var(--blue);
-  border-radius: inherit;
-  background: rgba(28, 110, 235, 0.08);
+  inset: -2px;
+  border: 3px solid var(--blue);
+  border-radius: 11px;
+  background: rgba(28, 110, 235, 0.16);
   pointer-events: none;
-  animation: pflash 1.4s var(--ease-out) forwards;
+  animation: pflash 2.4s var(--ease-out) forwards;
 }
 
 @keyframes pflash {
+  0%,
+  55% {
+    opacity: 1;
+  }
+
   to {
     opacity: 0;
   }
 }
 
+.pcard[data-changed] {
+  border-left-color: var(--blue);
+  box-shadow:
+    inset 4px 0 0 var(--blue),
+    0 1px 2px rgba(31, 39, 79, 0.06);
+}
+
+.pcard[data-changed]::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+
 .pc-plate {
   grid-area: plate;
+  min-width: 0;
+  overflow: hidden;
   font-size: 17px;
   font-weight: 700;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -3006,6 +3090,10 @@ button.pcard:active:not(:disabled) {
   color: #fca5a5;
 }
 
+.ptoast[data-tone="done"] .icon {
+  color: #86efac;
+}
+
 .ptoast .btn.outline {
   border-color: rgba(255, 255, 255, 0.6);
   background: transparent;
@@ -3217,6 +3305,53 @@ button.pcard:active:not(:disabled) {
   gap: 8px;
   padding: 10px 0 12px 34px;
   border-bottom: 1px solid var(--line);
+}
+
+/* A service and its ustas (plan 04d, D1): the chips open under the row, full width. */
+.pd-list li.pd-service {
+  gap: 0;
+}
+
+.pd-service-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pd-service-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pd-service-row .link-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.pd-pick.pd-service-pick {
+  padding: 8px 0 4px;
+  border-bottom: none;
+}
+
+/* The lead's chips sit in the footer, which never scrolls away (C8). */
+.pd-lead-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.pd-follow-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 16px;
+  line-height: 22px;
 }
 
 .pd-section {
@@ -3446,6 +3581,8 @@ button.pcard:active:not(:disabled) {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 240px;
+  /* One row, the height of the screen: the list of cars outside scrolls inside it. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
   min-height: 0;
   overflow: auto;
@@ -3456,6 +3593,18 @@ button.pcard:active:not(:disabled) {
   gap: 12px;
   align-content: start;
   align-self: start;
+}
+
+/* A bay's place on the floor: the drop target; the car or the free bay is its button. */
+.pbay-cell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.pbay-cell > .pbay {
+  flex: 1;
 }
 
 .pbay {
@@ -3471,7 +3620,14 @@ button.pcard:active:not(:disabled) {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: transform 120ms var(--ease-out);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 120ms var(--ease-out),
+    border-color 120ms ease,
+    opacity 150ms ease;
 }
 
 .pbay[data-selected] {
@@ -3485,7 +3641,25 @@ button.pcard:active:not(:disabled) {
   border: 2px dashed var(--line-strong);
   background: var(--surface);
   color: var(--ink-2);
-  cursor: default;
+}
+
+/* A long press: pressed from 120 ms, then the lift leaves a dashed slot behind (W3). */
+.pbay[data-pressing],
+.pbay-chip[data-pressing] {
+  border-color: var(--tint-ink, var(--ink-2));
+  transform: scale(0.98);
+}
+
+.pbay[data-lifted],
+.pbay-chip[data-lifted] {
+  border: 2px dashed var(--line-strong);
+  background: var(--surface);
+  opacity: 0.45;
+}
+
+.pbay[data-dimmed],
+.pbay-chip[data-dimmed] {
+  opacity: 0.36;
 }
 
 .pbay-head {
@@ -3499,6 +3673,15 @@ button.pcard:active:not(:disabled) {
   font-size: 20px;
   font-weight: 700;
   line-height: 24px;
+}
+
+.pbay-name {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--ink);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pbay-kind {
@@ -3553,7 +3736,104 @@ button.pcard:active:not(:disabled) {
   padding-top: 6px;
 }
 
+/* While a car is carried (finger or keyboard), each target says what a drop does there:
+   by outline style and words, never colour alone. */
+.pbay-cell[data-drop]::after,
+.pbays-waiting[data-drop]::before {
+  content: attr(data-note);
+  pointer-events: none;
+}
+
+.pbay-cell[data-drop]::after {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.pbay-cell[data-drop="ok"][data-drop-kind="place"] {
+  outline: 2px dashed var(--ok);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="ok"][data-drop-kind="swap"] {
+  outline: 2px dashed var(--warn);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="over"] {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.pbay-cell[data-drop="over"][data-drop-kind="swap"] {
+  outline-color: var(--warn);
+}
+
+.pbay-cell[data-drop="no"]::after {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* The question on the bay itself: swap, or put the open car here. */
+.pbay-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--warn);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.97);
+}
+
+.pbay-ask .btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pbay-ask .btn {
+  flex: 1 1 auto;
+}
+
+.pbay-ask.hint {
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* The cars outside: their own scrolling column, the full height, and the drop zone for
+   taking a car off its bay (pinned at its top while a car is carried). */
+.pbays-waiting {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.pbays-waiting:focus {
+  outline: none;
+}
+
 .pbays-waiting h2 {
+  flex: none;
   margin-bottom: 8px;
   font-size: 17px;
   font-weight: 600;
@@ -3561,12 +3841,54 @@ button.pcard:active:not(:disabled) {
 
 .pbays-waiting ul {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pbays-waiting[data-drop]::before {
+  flex: none;
+  order: -1;
+  margin-bottom: 8px;
+  padding: 12px;
+  border: 2px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pbays-waiting[data-drop="no"]::before {
+  display: none;
+}
+
+.pbays-waiting[data-drop="ok"]::before {
+  border-color: var(--blue);
+}
+
+.pbays-waiting[data-drop="over"]::before {
+  border: 3px solid var(--blue);
+  background: var(--blue-soft);
+}
+
+.pbays-reason {
+  flex: none;
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 .pbay-chip {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -3580,10 +3902,150 @@ button.pcard:active:not(:disabled) {
   font: inherit;
   font-size: 16px;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    transform 120ms var(--ease-out),
+    opacity 150ms ease;
 }
 
 .pbay-chip[data-selected] {
   border-color: var(--blue);
+}
+
+.pd-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pd-quick .chip.sm {
+  height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+
+.pd-bay-chip {
+  gap: 8px;
+}
+
+.pd-bay-chip[data-taken] {
+  border-style: dashed;
+}
+
+/* The bay at intake (plan 04d, D3): the floor plan, small. */
+.ibays-legend {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.ibays-field {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.ibays {
+  display: grid;
+  gap: 8px;
+}
+
+.ibay {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: 1px solid var(--field);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ibay input {
+  position: absolute;
+  opacity: 0;
+}
+
+.ibay:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.ibay-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.ibay-name {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ibay-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ibay:not(.taken) .ibay-state .icon,
+.ibay .ibay-chosen {
+  display: none;
+}
+
+.ibay:has(input:checked) {
+  border: 2px solid var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+}
+
+.ibay:has(input:checked) .ibay-state .icon,
+.ibay:has(input:checked) .ibay-chosen {
+  display: inline;
+}
+
+.ibay:has(input:checked) .ibay-free {
+  display: none;
+}
+
+.ibay.taken {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: var(--gray);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+.ibay-none {
+  justify-content: center;
+  width: 100%;
+  border-radius: 10px;
 }
 
 /* Lists (Ustalar, Müştərilər, Avtomobillər, Tarixçə) */
@@ -3680,25 +4142,56 @@ button.pcard:active:not(:disabled) {
   color: var(--ink);
 }
 
+/* Ustalar: cars waiting on others are listed apart, muted (plan 04d, D9). */
+.pusta-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.pusta-waiting li a {
+  background: var(--bg);
+  color: var(--ink-2);
+}
+
+/* One line per car: the plate whole, the vehicle cut, the status whole. */
+.pusta li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.pusta li a > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plist-scope {
+  margin-bottom: 12px;
+}
+
 /* Development data toggle (never in production; K13) */
 
 .pdev {
   position: fixed;
-  bottom: 12px;
-  left: 50%;
+  bottom: 120px;
+  left: 6px;
   z-index: 80;
   display: flex;
+  flex-direction: column;
   gap: 2px;
   padding: 3px;
-  border-radius: 9999px;
+  border-radius: 10px;
   background: #e5e7eb;
   font-family: system-ui, sans-serif;
-  font-size: 13px;
-  transform: translateX(-50%);
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .pdev a {
-  padding: 4px 12px;
+  padding: 3px 6px;
   border-radius: 9999px;
   color: #374151;
 }
@@ -3738,6 +4231,11 @@ button.pcard:active:not(:disabled) {
 
   .pbays {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .pbays-waiting {
+    max-height: 60dvh;
   }
 }
 
@@ -3796,8 +4294,14 @@ button.pcard:active:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pbay[data-pressing],
+  .pbay-chip[data-pressing] {
+    transform: none;
+  }
+
   .pcard,
   .pbay,
+  .pbay-chip,
   .pdetail,
   .ptoast,
   .pd-menu-list {
@@ -3819,5 +4323,329 @@ button.pcard:active:not(:disabled) {
     .pd-menu-list {
       transform: none;
     }
+  }
+}
+
+/* --- Nothing typed is lost (plan 04d, D5) -------------------------------------------- */
+
+/* Offline: links and "Saxla" wait for the connection, and say so. */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px;
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+html[data-offline] .screen a[href]:not([href^="tel:"]):not([href^="#"]),
+html[data-offline] .screen button[type="submit"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* A tap held back offline points at the banner that explains it. */
+html[data-offline-held] .offline-banner,
+html[data-offline-held] .pbanner {
+  animation: offline-held 0.45s cubic-bezier(0.23, 1, 0.32, 1) 2;
+}
+
+@keyframes offline-held {
+  50% {
+    background: var(--amber-soft);
+    transform: translateX(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-offline-held] .offline-banner,
+  html[data-offline-held] .pbanner {
+    animation: none;
+    background: var(--amber-soft);
+  }
+}
+
+/* A form's draft came back after a refusal, a lock or a dropped connection. */
+.draft-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.draft-note > span {
+  flex: 1;
+}
+
+/* --- Board truth and the job's home (plan 04d, W4, W5) -------------------------------- */
+
+/* Whom the car waits on, beside its timer (D4). */
+.pc-who {
+  font-weight: 700;
+}
+
+.pc-who::after {
+  content: "·";
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+/* Why: the part it waits for, or what the failed check found (D9). One line, cut. */
+.pc-note {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.pc-note > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-note.qc {
+  color: var(--err-text);
+  font-weight: 500;
+}
+
+.pc-note .icon {
+  flex: none;
+}
+
+.flag.qcFailed {
+  background: var(--err-soft);
+  color: var(--err-text);
+}
+
+/* The panel: what changed since the formen last looked (D9). */
+.pd-changes {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.pd-changes .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Jump chips: the body's sections, one tap away (D7). Each button is 44 px tall. */
+.pd-jump {
+  display: flex;
+  gap: 2px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pd-jump button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pd-jump button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 16px;
+  background: var(--gray);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.pd-jump button:active > span {
+  background: var(--line-strong);
+}
+
+.pd-jump .num {
+  font-weight: 600;
+}
+
+/* The body shows that it scrolls: a visible bar and a fade at the bottom edge (D7). */
+.pd-body-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pd-body {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.pd-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pd-body::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.pd-body-wrap::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 0;
+  height: 40px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--surface));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.pd-body-wrap[data-more]::after {
+  opacity: 1;
+}
+
+.pd-section {
+  scroll-margin-top: 4px;
+}
+
+/* A failed check, above the next action (D9). */
+.pd-failed {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--err-soft);
+  color: var(--err-text);
+}
+
+.pd-failed > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pd-failed strong {
+  font-weight: 600;
+}
+
+.pd-failed-notes {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.pd-wait-reason {
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Paid and unpaid: an icon and words, not colour alone (D8). */
+.pay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pay.paid,
+.pay-line.paid {
+  color: var(--ok-text);
+}
+
+.pay.unpaid,
+.pay-line.unpaid {
+  color: var(--warn-text);
+}
+
+.pay-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 500;
+}
+
+.pay-line .icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* The panel's footer row: the repair's own actions beside the menu (D7). */
+.pd-foot-row {
+  gap: 8px;
+}
+
+.pd-foot-row .btn.outline {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 15px;
+}
+
+.pd-foot-row .btn.outline + .pd-menu summary {
+  width: 48px;
+  padding: 0;
+}
+
+/* History: each status with the reason typed for it (D9). */
+.pd-history summary {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.pd-history summary .small {
+  font-weight: 400;
+}
+
+.pd-ev {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pd-ev-reason {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pd-body-wrap::after {
+    transition: none;
   }
 }

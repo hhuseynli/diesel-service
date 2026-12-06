@@ -371,6 +371,7 @@ describe("workshop preconditions", () => {
         items: { ...(await passAll(tx)), CAR_CLEAN: false },
         dashboardPhotoId: await fakeAttachment(tx),
         mechanicId: mechanic,
+        notes: "Salon yuyulmayıb",
       }),
     );
     expect(failed).toBe(false);

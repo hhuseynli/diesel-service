@@ -31,6 +31,8 @@ export const ACTIONS = {
   REGISTER_TABLET: ["MANAGEMENT"],
   // Which car stands on which bay (plan 04c, K9).
   PLACE_CAR: ["FORMEN", "MANAGEMENT"],
+  // Bays and lifts are set up by management (0037); no screen for it yet (plan 04d, W3).
+  SET_UP_BAYS: ["MANAGEMENT"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Action = keyof typeof ACTIONS;
 

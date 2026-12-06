@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { signOutAction } from "@/app/actions";
 import { Brand } from "@/app/_ui/Brand";
 import { Icon, type IconName } from "@/app/_ui/Icon";
+import { OfflineBanner } from "@/app/_ui/Offline";
 import { requireSessionUser } from "@/lib/auth/context";
 import { getDb } from "@/lib/db/client";
 import { initials } from "@/lib/format";
@@ -64,7 +65,11 @@ export async function Shell({ active, children }: { active: Section; children: R
           </form>
         </div>
       </nav>
-      <main className="pos-main">{children}</main>
+      <main className="pos-main">
+        {/* The board has its own banner, which also covers a server it cannot reach. */}
+        {active !== "board" && <OfflineBanner />}
+        {children}
+      </main>
     </div>
   );
 }

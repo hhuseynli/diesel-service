@@ -43,7 +43,11 @@
     "mechanicAssigned": "Usta təyin edildi",
     "carLeftWorkshop": "Maşın emalatxanadan çıxdı",
     "bayAssigned": "Maşın boksa qoyuldu",
-    "bayMoved": "Maşın başqa boksa keçirildi"
+    "bayMoved": "Maşın başqa boksa keçirildi",
+    "baySwapped": "İki maşın boksların yerini dəyişdi",
+    "bayInUse": "Boks istifadəyə qaytarıldı",
+    "bayOutOfUse": "Boks istifadədən çıxarıldı",
+    "leadFollowed": "Aparıcı usta dəyişdi; iş də onun adına keçdi"
   },
   "auth": {
     "signInTitle": "Ofis girişi",
@@ -74,7 +78,8 @@
     "notTabletTitle": "Bu cihaz qeydiyyatda deyil",
     "retry": "Yenidən yoxla",
     "noStaff": "PIN-i olan işçi yoxdur. Rəhbərliyə müraciət edin.",
-    "pinWrong": "PIN səhvdir. Yenidən cəhd edin."
+    "pinWrong": "PIN səhvdir. Yenidən cəhd edin.",
+    "savedCut": "Planşet kilidləndiyi üçün son «Saxla» getmədi. PIN-dən sonra ekran yazdıqlarınızla birlikdə açılacaq."
   },
   "roles": {
     "OWNER": "Sahibkar",
@@ -292,11 +297,25 @@
     "reasonMissingWhy": "Yürüşün az olma səbəbini yazın",
     "complaint": "Müştərinin şikayəti",
     "complaintHint": "Müştərinin və ya sürücünün öz sözləri ilə.",
-    "mechanic": "Usta",
-    "mechanicHint": "Baxış və işlər bu ustanın adına yazılır. Sonra dəyişmək olar.",
+    "mechanic": "Aparıcı usta",
+    "mechanicHint": "Tapıntılar, işlər, köhnə hissələr və yoxlama bu ustanın adına yazılır. Köməkçi ustanı işə sonra lövhədə əlavə etmək olar.",
     "broughtBy": "Maşını gətirən",
     "saveOpen": "Saxla və iş sifarişi aç",
-    "kindVoen": "{kind} · VÖEN <m>{voen}</m>"
+    "kindVoen": "{kind} · VÖEN <m>{voen}</m>",
+    "mechanicLater": "Sonra",
+    "vinTryFixed": "Bu VIN ilə axtar",
+    "bay": "Boks",
+    "bayCounts": "{free} boş · {taken} dolu",
+    "bayTaken": "Dolu",
+    "bayTakenLabel": "{code}: dolu, {plate}, {step}",
+    "bayFree": "Boş",
+    "bayFreeLabel": "{code} · {name} · {kind}, boş",
+    "bayChosen": "Seçildi",
+    "bayNone": "Boksda yer yoxdur",
+    "bayNoneSub": "çöldə gözləyir",
+    "bayAllTaken": "Bütün bokslar doludur.",
+    "bayHint": "İstəyə bağlıdır: boş boksu və ya «Boksda yer yoxdur» seçin. Boksu sonra lövhədə də təyin etmək olar.",
+    "bayNameKind": "{name} · {kind}"
   },
   "job": {
     "title": "İş sifarişi {number}",
@@ -374,7 +393,7 @@
     "correct": "Düzəliş et",
     "correctionReason": "Düzəlişin səbəbi",
     "corrects": "Düzəliş: {reason}",
-    "assignMechanic": "Ustanı dəyiş",
+    "assignMechanic": "Aparıcı ustanı dəyiş",
     "cancel": "İş sifarişini ləğv et",
     "cancelReason": "Səbəb (məcburi)",
     "cancelConfirm": "Ləğv et",
@@ -460,7 +479,8 @@
       "driver": "Sürücü",
       "mechanic": "Usta",
       "intakeKm": "Qəbulda yürüş",
-      "receivedBy": "Qəbul edən"
+      "receivedBy": "Qəbul edən",
+      "lead": "Aparıcı usta"
     },
     "receivedLine": "{name} · {at}",
     "assign": "Təyin et",
@@ -507,10 +527,26 @@
     "actNote": "nömrə təhvil verəndə verilir",
     "vinClient": "VIN {vin} · {client}",
     "works": "Görülən işlər",
-    "paymentWaiting": "Ödəniş: gözlənilir (Satış ofisdə hazırlanır)",
-    "paymentDone": "Ödəniş: alınıb",
+    "paymentWaiting": "Ödənilməyib: maşın ödənişsiz təhvil verilir, ödənişi kassa sonra qeyd edir.",
+    "paymentDone": "Ödənilib",
     "orderNote": "Ödəniş və təhvil istənilən ardıcıllıqla ola bilər. Hər ikisi bitəndə iş bağlanır.",
-    "cancelSubtitle": "{vehicle} · {client} · {status}"
+    "cancelSubtitle": "{vehicle} · {client} · {status}",
+    "usta": {
+      "record": "Usta: {names}",
+      "finder": "Tapan: {names}",
+      "service": "Bu işi {names} görəcək",
+      "serviceFinder": "Bu işi tapan usta görəcək",
+      "none": "Usta seçilməyib",
+      "finderLabel": "Tapan usta",
+      "change": "Dəyiş",
+      "close": "Bağla",
+      "changeLabel": "{label}: dəyiş",
+      "closeLabel": "{label}: bağla"
+    },
+    "qcNotes": "Nə uyğun deyil?",
+    "qcNotesHint": "Uğursuz yoxlamada məcburidir: usta nəyi düzəltməlidir.",
+    "qcPhotoHint": "Panelin fotosu yoxlama uğursuz olsa da lazımdır.",
+    "qcNotesMissing": "Nəyin uyğun olmadığını yazın: usta nəyi düzəltməlidir."
   },
   "sticker": {
     "title": "QR stiker",
@@ -545,18 +581,43 @@
     "reasonRequired": "Səbəbi yazın.",
     "chooseMechanic": "Ustanı seçin.",
     "voenInvalid": "VÖEN 10 rəqəmdən ibarətdir. Hüquqi şəxs üçün məcburidir, fiziki şəxs üçün boş saxlaya bilərsiniz.",
-    "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz."
+    "payDate": "Tarix bu aydan əvvəl ola bilməz və eyni gün üçün ikinci qayda olmaz.",
+    "assignChanged": "Bu təyinat başqa planşetdə dəyişdirilib. Yenilənmiş vəziyyətə baxıb yenidən seçin.",
+    "findingRequired": "Əvvəlcə nə tapıldığını yazın: iş və hissələr tapıntı ilə birlikdə saxlanılır.",
+    "choosePart": "Hansı hissənin çıxarıldığını seçin.",
+    "otherPartName": "Hissənin adını yazın.",
+    "chooseDisposition": "Köhnə hissə ilə nə ediləcəyini seçin.",
+    "vinLetters": "VIN-də I, O və Q hərfləri olmur, burada isə var: {found}. Yəqin ki, rəqəm nəzərdə tutulub (O → 0, I → 1).",
+    "vinAt": "{char} ({n}. simvol)",
+    "vinChars": "VIN yalnız latın hərfləri və rəqəmlərdən ibarətdir. Artıq simvollar: {chars}",
+    "vinLength": "VIN 17 simvoldur, {n} simvol yazılıb.",
+    "qcNotesRequired": "Yoxlama uğursuzdur: nəyin uyğun olmadığını yazın, usta nəyi düzəltməli olduğunu bilsin.",
+    "qcPhotoMissing": "Panelin fotosunu çəkin: yoxlama uğursuz olsa da foto lazımdır."
   },
   "app": {
     "brand": "Diesel Motors",
     "tagline": "Servis idarəetməsi",
-    "switchUser": "Dəyiş"
+    "switchUser": "Kilidlə",
+    "error": {
+      "title": "Bir şey alınmadı",
+      "body": "Səhifə açılmadı və ya məlumat göndərilmədi.",
+      "offlineTitle": "Bağlantı yoxdur",
+      "offlineBody": "Planşet şəbəkəyə qoşulmayıb. Bağlantı bərpa olunanda yenidən cəhd edin.",
+      "kept": "Formda yazdıqlarınız bu planşetdə saxlanılıb; ekran yenidən açılanda geri qayıdacaq.",
+      "retry": "Yenidən cəhd et",
+      "toBoard": "İş lövhəsinə qayıt"
+    },
+    "notFound": {
+      "title": "Səhifə tapılmadı",
+      "body": "Bu ünvanda səhifə yoxdur. Keçid köhnə ola bilər.",
+      "home": "Ana səhifəyə"
+    }
   },
   "ui": {
     "noPlate": "Nömrəsiz",
     "formerPlate": "köhnə nömrə, {date} tarixinədək",
     "vinPrefix": "VIN …",
-    "lock": "Dəyiş",
+    "lock": "Kilidlə",
     "toBoard": "İş lövhəsinə qayıt",
     "back": "Geri",
     "board": "Lövhə",
@@ -582,6 +643,11 @@
       "hoursMin": "{h} s {m} dəq",
       "days": "{d} gün",
       "daysHours": "{d} g {h} s"
+    },
+    "offline": "Bağlantı yoxdur. Keçidlər və «Saxla» bağlantı bərpa olunanda işləyəcək; yazdıqlarınız bu planşetdə qalır.",
+    "draft": {
+      "restored": "Yazdıqlarınız bərpa olundu. Yoxlayıb yenidən göndərin.",
+      "discard": "Təmizlə"
     }
   },
   "pay": {
@@ -670,7 +736,8 @@
       "atWarehouse": "Anbarda",
       "noUsta": "Usta yoxdur",
       "late": "Gecikən",
-      "leftToday": "Bu gün təhvil"
+      "leftToday": "Bu gün təhvil",
+      "noBay": "Boksda deyil"
     },
     "flags": {
       "noFinding": "Tapıntı gözlənilir",
@@ -681,13 +748,15 @@
       "held": "Rəhbərlik",
       "awaitingPayment": "Ödəniş gözlənilir",
       "late": "Gecikir",
-      "checked": "Yoxlanılıb"
+      "checked": "Yoxlanılıb",
+      "noBay": "Boksda deyil",
+      "qcFailed": "Yoxlamadan keçmədi"
     },
     "moves": {
       "sendToWarehouse": "Anbara göndər",
       "startWork": "Təmirə başla",
       "waitForParts": "Hissə gözlənilir",
-      "qualityCheck": "Hazır kimi qeyd et",
+      "qualityCheck": "Keyfiyyət yoxlaması",
       "handOver": "Təhvil ver",
       "backToRepair": "Təmirə qaytar",
       "addFinding": "Tapıntı əlavə et"
@@ -720,7 +789,10 @@
       "noPlate": "Nömrəsiz",
       "noUsta": "Usta yoxdur",
       "bay": "Boks {code}",
-      "vinTail": "…{tail}"
+      "vinTail": "…{tail}",
+      "waits": "{who} gözlənilir",
+      "changed": "Siz baxandan sonra dəyişib",
+      "qcNote": "Keçmədi: {notes}"
     },
     "detail": {
       "label": "Maşının məlumatı",
@@ -729,9 +801,7 @@
       "copied": "Kopyalandı",
       "client": "Müştəri",
       "call": "{phone} nömrəsinə zəng et",
-      "usta": "Usta",
       "reassign": "Dəyiş",
-      "chooseUsta": "Ustanı seçin",
       "bay": "Boks",
       "noBay": "Boksda deyil",
       "setBay": "Boksa qoy",
@@ -762,17 +832,56 @@
       "eventLine": "{at} · {by}",
       "morePhotos": "+{n}",
       "bayLine": "{code} · {name}",
-      "alsoOn": "İşlərdə həmçinin: {names}"
+      "alsoOn": "İşlərdə həmçinin: {names}",
+      "lead": "Aparıcı usta",
+      "changeLead": "Aparıcı ustanı dəyiş",
+      "chooseLead": "Aparıcı ustanı seçin",
+      "leadHint": "Yeni tapıntılar, köhnə hissələr və yoxlama bu ustanın adına yazılır.",
+      "ustasToggle": "Ustalar",
+      "serviceUstas": "«{service}» işinin ustaları",
+      "noServiceUsta": "Usta yoxdur",
+      "lastUsta": "İşdə ən azı bir usta qalır",
+      "baySwapLabel": "{code}: burada {plate} var. Yerlərini dəyiş",
+      "bayTakenAtIntake": "{code} artıq tutulub, maşın boksa qoyulmadı. Başqa boks seçin.",
+      "bayGoneAtIntake": "Seçilən boks artıq istifadədə deyil, maşın boksa qoyulmadı. Başqa boks seçin.",
+      "reasonLine": "Səbəb: {reason}",
+      "failedCheck": "Yoxlamadan keçmədi",
+      "failedCheckLine": "{at} · usta {usta}",
+      "failedCheckNoNotes": "Qeyd yazılmayıb.",
+      "extraFinding": "Əlavə tapıntı",
+      "payment": "Ödəniş",
+      "paid": "Ödənilib",
+      "unpaid": "Ödənilməyib",
+      "unpaidSub": "Ödənişi kassa qeyd edir.",
+      "historyEmpty": "Hələ addım yoxdur.",
+      "noServices": "Hələ iş planlaşdırılmayıb."
     },
     "reason": {
       "title": {
         "waitForParts": "Hansı hissə çatmır?",
         "backToRepair": "Niyə təmirə qaytarılır?",
-        "releaseBay": "Niyə boksdan çıxarılır?"
+        "releaseBay": "Niyə boksdan çıxarılır?",
+        "removeUsta": "Niyə {name} «{service}» işindən çıxarılır?"
       },
       "label": "Səbəb",
       "hint": "Qısa yazın: kim və ya nə gözlənilir.",
       "confirm": "Təsdiq et",
+      "back": "Geri",
+      "hintUsta": "Məsələn: başqa maşına keçdi, bu işdə iştirak etmədi.",
+      "hintBay": "Tez seçimdən birini seçin və ya öz sözlərinizlə yazın.",
+      "quick": "Tez seçim",
+      "titleBay": "{plate} niyə boksdan çıxarılır?",
+      "bayQuick": {
+        "outside": "Çöldə gözləyir",
+        "testDrive": "Test sürüşünə çıxdı",
+        "wash": "Yuyulmaya getdi",
+        "client": "Müştəri gözləyir"
+      }
+    },
+    "swap": {
+      "title": "{code}: burada {plate} var.",
+      "hint": "{plate} → {to}, {other} → {from}",
+      "confirm": "Yerlərini dəyiş",
       "back": "Geri"
     },
     "states": {
@@ -785,7 +894,8 @@
       "moved": "{plate} {step} sütununa keçdi",
       "updated": "Lövhə yeniləndi",
       "noMatch": "Bu süzgəcə uyğun maşın yoxdur.",
-      "showAll": "Hamısını göstər"
+      "showAll": "Hamısını göstər",
+      "undo": "Geri al"
     },
     "why": {
       "notPermitted": "Bu addım sizin rolunuz üçün deyil.",
@@ -795,7 +905,9 @@
       "offline": "Bağlantı yoxdur.",
       "signedOut": "Yenidən daxil olun.",
       "changed": "Maşının vəziyyəti başqa yerdə dəyişib; lövhə yeniləndi.",
-      "bayTaken": "Bu boks artıq tutulub."
+      "bayTaken": "Bu boks artıq tutulub.",
+      "assignChanged": "Başqa planşetdə dəyişdirilib; lövhə yeniləndi. Yenidən baxıb seçin.",
+      "ustaRequired": "İşdə ən azı bir usta qalmalıdır."
     },
     "bays": {
       "free": "Boş",
@@ -804,13 +916,32 @@
       "waiting": "Boksda olmayan maşınlar",
       "lift": "Lift",
       "bay": "Boks",
-      "label": "{name}: {state}"
+      "label": "{name}: {state}",
+      "outside": "boksdan kənar",
+      "placeHere": "Buraya qoy",
+      "swapHere": "Yerlərini dəyiş?",
+      "inPlace": "Yerində",
+      "takeOff": "Boksdan çıxar",
+      "stayed": "{plate} yerində qaldı",
+      "lifted": "{plate} götürüldü. Oxlarla boks seçin, Enter — qoy, Esc — ləğv et.",
+      "overFree": "{code}, boş",
+      "overTaken": "{code}, burada {plate}: yerlərini dəyiş",
+      "cancelled": "Ləğv edildi, heç nə dəyişmədi.",
+      "placed": "{plate}: yeni yer {code}",
+      "swapped": "{a} və {b} yerlərini dəyişdi",
+      "released": "{plate} boksdan çıxarıldı",
+      "pickFirst": "Maşını basıb saxlayaraq bura sürükləyin və ya əvvəlcə maşını seçin.",
+      "placeSelected": "{plate} buraya qoy",
+      "keys": "Maşını götürmək üçün Boşluq, boks seçmək üçün oxlar, qoymaq üçün Enter, ləğv etmək üçün Esc. Barmaqla basıb saxlayaraq da sürükləmək olar.",
+      "noneWaiting": "Bütün maşınlar boksdadır."
     },
     "ustas": {
       "title": "Ustalar",
       "free": "Boşdur",
       "jobs": "{n, plural, one {# iş} other {# iş}}",
-      "none": "Usta yoxdur."
+      "none": "Usta yoxdur.",
+      "waiting": "{n, plural, one {# maşın gözləyir} other {# maşın gözləyir}}",
+      "waitingHint": "Anbarda, müştəridə, hissədə və ya rəhbərlikdə: ustanın işi deyil"
     },
     "lists": {
       "clients": "Müştərilər",
@@ -834,7 +965,10 @@
       "kind": {
         "FIZIKI": "Fiziki şəxs",
         "HUQUQI": "Hüquqi şəxs"
-      }
+      },
+      "today": "Bu gün təhvil verilənlər",
+      "allHistory": "Bütün tarixçə",
+      "noneToday": "Bu gün təhvil verilən maşın yoxdur."
     },
     "dev": {
       "label": "Test məlumatı",
@@ -854,6 +988,63 @@
       "waiting": "Gözləyir",
       "work": "Təmirdə",
       "ready": "Hazır"
+    },
+    "follow": {
+      "title": "{n, plural, one {Bu işdə} other {Bu # işdə}} yalnız {from} işləyir",
+      "hint": "Başqa ustanın da olduğu işlər olduğu kimi qalır.",
+      "yes": "Bəli, işlər {to} adına keçsin",
+      "no": "Xeyr, işlər qalsın",
+      "back": "Geri"
+    },
+    "lead": {
+      "changed": "{plate}: aparıcı usta {name}{n, plural, =0 {} other {; # iş də keçdi}}",
+      "undone": "{plate}: dəyişiklik geri alındı"
+    },
+    "waitOn": {
+      "warehouse": "Anbar",
+      "client": "Müştəri",
+      "parts": "Hissə",
+      "payment": "Kassa",
+      "management": "Rəhbərlik"
+    },
+    "jump": {
+      "label": "Bölməyə keç",
+      "findings": "Tapıntılar",
+      "services": "İşlər",
+      "parts": "Hissələr"
+    },
+    "changes": {
+      "new": "Lövhəyə yeni gəlib",
+      "status": "{from} → {to}",
+      "usta": "Usta: {to}",
+      "ustaNone": "Usta götürülüb",
+      "bay": "Boks: {to}",
+      "bayNone": "Boksdan çıxarılıb",
+      "findings": "{n, plural, one {+# tapıntı} other {+# tapıntı}}",
+      "held": "Rəhbərliyin qərarı gözlənilir",
+      "released": "Rəhbərlik qərar verib",
+      "checked": "Yoxlamadan keçib",
+      "qcFailed": "Yoxlamadan keçməyib",
+      "line": "Siz baxandan sonra: {list}"
+    },
+    "saved": {
+      "finding": "{plate}: tapıntı saxlanıldı",
+      "findingFixed": "{plate}: düzəliş saxlanıldı",
+      "ustas": "{plate}: işin ustaları yeniləndi",
+      "removedPart": "{plate}: köhnə hissə qeyd edildi",
+      "qcPassed": "{plate}: yoxlamadan keçdi, maşın hazırdır",
+      "qcFailed": "{plate}: yoxlamadan keçmədi, təmirdə qalır",
+      "handedOver": "{plate} təhvil verildi · {akt}"
     }
+  },
+  "validation": {
+    "fill": "Bu xananı doldurun.",
+    "choose": "Variantlardan birini seçin.",
+    "tick": "Bu xananı işarələyin.",
+    "photo": "Şəkil çəkin.",
+    "email": "E-poçt ünvanı düzgün deyil.",
+    "number": "Rəqəm yazın.",
+    "range": "Rəqəm icazə verilən həddən kənardadır.",
+    "format": "Dəyər düzgün yazılmayıb."
   }
 }

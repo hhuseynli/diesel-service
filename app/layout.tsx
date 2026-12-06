@@ -3,6 +3,7 @@ import "./globals.css";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DM_Mono, DM_Sans } from "next/font/google";
+import { ValidationMessages } from "./_ui/Validation";
 
 // The design system's type (Dizayn sistemi): DM Sans for text, DM Mono for VINs, numbers
 // and codes. Both cover the Azerbaijani letters through latin-ext.
@@ -23,7 +24,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang={locale} className={`${sans.variable} ${mono.variable}`}>
       <body>
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <ValidationMessages />
+          {children}
+        </NextIntlClientProvider>
       </body>
     </html>
   );

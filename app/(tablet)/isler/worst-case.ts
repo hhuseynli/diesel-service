@@ -1,4 +1,5 @@
 import type { Bay, BoardData, JobPanel, PanelCard } from "@/lib/intake/panel";
+import { laneThresholds, type LaneThresholds } from "@/lib/jobs/board";
 import type { JobStatus } from "@/lib/jobs/types";
 
 // Worst-case board data for development only (plan 04c, K13; Emil Kowalski's break-ui):
@@ -38,6 +39,19 @@ const CLIENTS = [
   "Şirvan Tikinti-Quraşdırma və Ticarət MMC",
   "Jo",
 ];
+
+/** The placeholder lane thresholds of migration 0039 (plan 04d, D4). */
+export const WORST_THRESHOLDS: LaneThresholds = laneThresholds(
+  { intake: [2, 4], waiting: [24, 72], work: [8, 24], ready: [2, 8] },
+  { amberHours: 24, redHours: 48 },
+);
+
+// Long waiting reasons and a failed check's notes (plan 04d, D9).
+const PARTS_REASONS = [
+  "Arxa əyləc kolodkası anbarda yoxdur, Bakıdan sifariş edilib, sabah gələcək",
+  "Sinxronizator dəsti",
+];
+const QC_NOTES = "ABS lampası yanır, test sürüşündə sağa çəkir; yenidən yoxlanılmalı";
 
 const PLATES = ["10-AB-123", "90-CD-456", "77-XY-909", "99-ZZ-001", "01-KM-771", "10-XX-555"];
 
@@ -95,6 +109,9 @@ export function worstCase(): BoardData {
             : null,
         since: new Date(Date.UTC(2026, 11, 6, 6, n)).toISOString(),
         minutesInStatus: minutes,
+        statusReason: status === "HISSE_GOZLEYIR" ? PARTS_REASONS[i % PARTS_REASONS.length]! : null,
+        qcFailed: status === "TEMIRDE" && i % 4 === 0,
+        qcNotes: status === "TEMIRDE" && i % 4 === 0 ? QC_NOTES : null,
       });
     }
   }
@@ -134,7 +151,7 @@ export function worstCase(): BoardData {
       jobId: null,
     },
   ];
-  return { cards, bays, thresholds: { amberHours: 24, redHours: 48 } };
+  return { cards, bays, thresholds: WORST_THRESHOLDS };
 }
 
 // A grey square stands in for a photo, so ten of them render without files.
@@ -164,9 +181,12 @@ export function worstPanel(card: PanelCard): JobPanel {
     bay: null,
     held: card.held,
     checked: card.checked,
+    failedCheck: card.qcFailed
+      ? { notes: card.qcNotes, at: card.since, usta: WORST_MECHANICS[6]!.name }
+      : null,
     events: [
       { to: "QEBUL", at: "2026-12-04T05:40:00Z", by: "Fuad", reason: null },
-      { to: card.status, at: card.since, by: "Fuad", reason: null },
+      { to: card.status, at: card.since, by: "Fuad", reason: card.statusReason },
     ],
     findings: [
       {
@@ -183,8 +203,12 @@ export function worstPanel(card: PanelCard): JobPanel {
       },
     ],
     services: [
-      { id: "s1", description: "Forsunkaların təmizlənməsi", ustas: ["Vuqar", "Sabir"] },
-      { id: "s2", description: "Amortizatorun dəyişdirilməsi", ustas: ["Fərhad"] },
+      {
+        id: "s1",
+        description: "Forsunkaların təmizlənməsi",
+        ustas: [WORST_MECHANICS[0]!, WORST_MECHANICS[4]!],
+      },
+      { id: "s2", description: "Amortizatorun dəyişdirilməsi", ustas: [WORST_MECHANICS[5]!] },
     ],
     parts: [
       { id: "p1", description: "Yanacaq filtri", quantity: "1", unit: "ədəd", status: "MATCHED" },
